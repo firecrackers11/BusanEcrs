@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using SpeedPlayer.Factory;
 using Microsoft.Extensions.Options;
+using SkiaSharp;
 using SpeedPlayer.Core.Configuration;
 
 namespace SpeedPlayer.Services;
@@ -68,6 +69,7 @@ public class SystemBootstrapper : IHostedService
     {
         var channelProfiles = _appConfig.ChannelProfiles;
 
+        var count = 0;
         foreach (var profile in channelProfiles)
         {
             // *** 복잡한 생성 로직이 Factory로 위임되어 코드가 매우 간결해짐 ***
@@ -84,6 +86,8 @@ public class SystemBootstrapper : IHostedService
             // 등록 및 배선
             _channelManager.RegisterChannel(channel);
             _playerController.RegisterPlayer(channel.FilePlayer);
+            count++;
+            if (count >= 1) break;
         }
     }
 }

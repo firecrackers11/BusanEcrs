@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using SpeedPlayer.Hardware.VideoSources.Files;
+using SpeedPlayer.Core.Models;
 
 namespace SpeedPlayer.Pipeline;
 
@@ -43,14 +44,14 @@ public class MultiPlayerController
     public void StopAll()
     {
         _logger.LogInformation("Stop All");
-        foreach (var player in _players) player.Stop();
+        //foreach (var player in _players) player.Stop();
     }
 
     public void StepAll(int frames)
     {
         // 로그는 한 번만 찍고 동작 수행
         _logger.LogInformation("Step All: {Frames}", frames);
-        foreach (var player in _players) player.Step(frames);
+        //foreach (var player in _players) player.Step(frames);
     }
 
     public void SetSpeedAll(double speed)
@@ -58,10 +59,6 @@ public class MultiPlayerController
         foreach (var player in _players) player.Speed = speed;
     }
 
-    public void SetDirectionAll(PlaybackDirection dir)
-    {
-        foreach (var player in _players) player.SetDirection(dir);
-    }
 
     public void SeekAll(long frameNumber)
     {
@@ -70,6 +67,6 @@ public class MultiPlayerController
 
     public void SetZoomAll(int factor, int x, int y)
     {
-        foreach (var player in _players) player.SetZoom(factor, x, y);
+        //foreach (var player in _players) player.SetZoom(factor, x, y);
     }
 }

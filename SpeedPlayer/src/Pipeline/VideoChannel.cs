@@ -58,9 +58,10 @@ public class VideoChannel : IDisposable
         string baseDir = AppContext.BaseDirectory;
         string fullPath = Path.Combine(baseDir, "50.mp4");
 
-        FilePlayer.LoadFile(fullPath); // 테스트용 파일 로드
-        FilePlayer.Play();
-        _activeSource = FilePlayer;
+        //FilePlayer.LoadFile(fullPath); // 테스트용 파일 로드
+        //FilePlayer.Play();
+        //_activeSource = FilePlayer;
+        _activeSource = LiveSource;
         _outputTask = Task.Run(() => PlayoutLoopAsync(_cts.Token));
 
         _sdiOutput.InitializeAsync();
@@ -110,15 +111,34 @@ public class VideoChannel : IDisposable
     private async Task PlayoutLoopAsync(CancellationToken token)
     {
         // 초기 버퍼링
-        await BufferFramesAsync(3, token);
+        int prerollCount = 2;
+        for (int i = 0; i < prerollCount; i++)
+        {
+            var frame = _activeSource.GetNextFrame();
+            if (frame != null)
+            {
+                // 아직 Playback을 Start하지 않았으므로, 시간은 흐르지 않음.
+                // ScheduleVideoFrame만 호출되어 덱링크 내부 큐에 쌓임.
+                await _sdiOutput.OutputFrameAsync(frame, token);
+            }
+        }
 
-        _logger.LogInformation("Channel {Channel}: Output started", ChannelId);
+        // 2. 버퍼가 찼으니 이제 하드웨어 시계 시작! (이 시점부터 20ms 카운트다운 시작)
+        ((DeckLinkVideoOutput)_sdiOutput).StartPlayback();
 
         while (!token.IsCancellationRequested)
         {
-            // 1. 소스에서 프레임 가져오기
-            var frame = _activeSource.GetNextFrame();
+            // 덱링크 내부 버퍼가 너무 꽉 차지 않았는지 확인 (Flow Control)
+            // var buffered = await ((DeckLinkVideoOutput)_sdiOutput).GetBufferedFrameCountAsync();
+            //
+            // // 예를 들어 최대 10프레임까지 허용한다면
+            // if (buffered > 2)
+            // {
+            //     await Task.Delay(1, token); // 소비될 때까지 대기
+            //     continue;
+            // }
 
+            var frame = _activeSource.GetNextFrame();
             if (frame != null)
             {
                 // 2. 덱링크로 전송 시도
@@ -131,17 +151,17 @@ public class VideoChannel : IDisposable
                     {
                         break;
                     }
-                    await Task.Delay(5, token);
+                    await Task.Delay(1, token);
                 }
 
-                await Task.Delay(5, token);
+                await Task.Delay(1, token);
 
                 _activeSource.ReturnFrame(frame);
             }
             else
             {
                 // 프레임이 없으면 잠시 대기
-                await Task.Delay(5, token);
+                await Task.Delay(1, token);
             }
         }
     }

@@ -31,8 +31,8 @@ public class NdiReceiver : IVideoSource, IDisposable
     public NdiReceiver(ILogger<NdiReceiver> logger)
     {
         _logger = logger;
-        // NDI는 1080p UYVY 포맷을 사용. 버퍼 5개 정도면 충분
-        _memoryPool = new FrameBuffer(5, 1920 * 1080 * 2);
+        // NDI는 1080p UYVY 포맷을 사용
+        _memoryPool = new FrameBuffer(_maxBufferSize * 2, 1920 * 1080 * 2);
     }
 
     public bool Connect(NdiNative.Source source)

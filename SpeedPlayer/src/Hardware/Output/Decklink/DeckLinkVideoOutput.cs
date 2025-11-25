@@ -49,6 +49,35 @@ public class DeckLinkVideoOutput : IVideoOutput
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
+    // [추가] 명시적으로 재생을 시작하는 메서드
+    public void StartPlayback()
+    {
+        if (!_isInitialized || !_isOutputEnabled) return;
+
+        // Preroll이 끝난 후 이 메서드를 호출하여 하드웨어 클럭을 시작시킵니다.
+        // 시작 시간(0)은 첫 번째 프레임의 시간과 맞춰야 합니다.
+        var result = DeckLinkNative.DeckLink_StartScheduledPlayback(
+            _outputHandle, 0, _displayModeInfo.TimeScale, 1.0);
+
+        if (result != DeckLinkNative.DeckLinkResult.Ok)
+        {
+            _logger.LogError("Failed to start playback");
+        }
+        else
+        {
+            _logger.LogInformation("Channel {Ch}: Playback Started!", ChannelNumber);
+        }
+    }
+
+// [추가] 현재 버퍼링된(스케줄된) 프레임 수를 확인하는 메서드 (외부 공개)
+    public async Task<uint> GetBufferedFrameCountAsync()
+    {
+        // 기존의 private 메서드를 public으로 변경하거나 래핑
+        var result = DeckLinkNative.DeckLink_GetBufferedVideoFrameCount(
+            _outputHandle, out var count);
+        return result == DeckLinkNative.DeckLinkResult.Ok ? count : 0;
+    }
+
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         await _initLock.WaitAsync(cancellationToken);
@@ -125,14 +154,16 @@ public class DeckLinkVideoOutput : IVideoOutput
             CreateFramePool();
 
             // 7. 스케줄된 재생 시작
-            result = DeckLinkNative.DeckLink_StartScheduledPlayback(
-                _outputHandle, 0, _displayModeInfo.TimeScale, 1.0);
 
-            if (result != DeckLinkNative.DeckLinkResult.Ok)
-            {
-                throw new InvalidOperationException(
-                    $"Channel {ChannelNumber}: Failed to start playback: {result}");
-            }
+            // result = DeckLinkNative.DeckLink_StartScheduledPlayback(
+            //     _outputHandle, 0, _displayModeInfo.TimeScale, 1.0);
+            //
+            // if (result != DeckLinkNative.DeckLinkResult.Ok)
+            // {
+            //     throw new InvalidOperationException(
+            //         $"Channel {ChannelNumber}: Failed to start playback: {result}");
+            // }
+
 
             _isInitialized = true;
             _isOutputEnabled = true;
@@ -313,14 +344,6 @@ public class DeckLinkVideoOutput : IVideoOutput
                     ChannelNumber, i);
             }
         }
-    }
-
-    private async Task<uint> GetBufferedFrameCountAsync()
-    {
-        var result = DeckLinkNative.DeckLink_GetBufferedVideoFrameCount(
-            _outputHandle, out var count);
-
-        return result == DeckLinkNative.DeckLinkResult.Ok ? count : 0;
     }
 
     private async Task OutputLastFrameAsync(CancellationToken cancellationToken)

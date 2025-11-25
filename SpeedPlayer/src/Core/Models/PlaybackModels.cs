@@ -27,10 +27,10 @@ public enum PlaybackState
 public enum PlaybackDirection
 {
     /// <summary>정방향 재생</summary>
-    Forward,
+    Forward = 1,
     
     /// <summary>역방향 재생</summary>
-    Backward
+    Backward = -1
 }
 
 /// <summary>
