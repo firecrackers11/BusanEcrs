@@ -1,0 +1,33 @@
+﻿{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "SpeedPlayer": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    },
+    "SpeedPlayer (Console)": {
+      "commandName": "Project",
+      "commandLineArgs": "--console",  // <-- 여기에 인수를 적습니다!
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    },
+    "SpeedPlayer (FilePlayback Test)": {
+      "commandName": "Project",
+      "commandLineArgs": "--file-playback",  // <-- 여기에 인수를 적습니다!
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    },
+    "SpeedPlayer (FilePlayback interactive)": {
+      "commandName": "Project",
+      "commandLineArgs": "--multi-channel",  // <-- 여기에 인수를 적습니다!
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}
