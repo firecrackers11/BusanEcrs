@@ -29,5 +29,6 @@
       <Folder Include="src\Host\Configuration\" />
       <Folder Include="src\Host\Workers\" />
       <Folder Include="src\Network\Gui\" />
+      <Folder Include="src\TestPrograms\" />
     </ItemGroup>
 </Project>

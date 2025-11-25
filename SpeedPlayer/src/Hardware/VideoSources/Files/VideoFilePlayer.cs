@@ -72,6 +72,13 @@ public class VideoFilePlayer : IVideoSource, IDisposable
             {
                 // 1. 디코더 열기
                 _decoder = new VideoStreamDecoder(_logger, useHardwareDecoder: true);
+
+                if (!System.IO.File.Exists(filePath))
+                {
+                    _logger.LogError("파일이 존재하지 않음: {FilePath}", filePath);
+                    return false;
+                }
+
                 // 초기 줌 상태 반영하여 열기
                 if (!_decoder.Open(filePath, _zoomFactor, _cropX, _cropY))
                 {
@@ -102,6 +109,14 @@ public class VideoFilePlayer : IVideoSource, IDisposable
                 CleanupDecoder();
                 return false;
             }
+        }
+    }
+
+    public int BufferdFramesCount
+    {
+        get
+        {
+            return _frameCache.Count;
         }
     }
 
@@ -190,6 +205,13 @@ public class VideoFilePlayer : IVideoSource, IDisposable
     {
         lock (_stateLock)
         {
+            // [수정] 파일이 로드되지 않았거나 프레임이 없는 경우 0으로 초기화하고 종료
+            if (_totalFrames <= 0)
+            {
+                _virtualFrameIndex = 0;
+                return;
+            }
+
             _virtualFrameIndex = Math.Clamp(frameNumber, 0, _totalFrames - 1);
             _lastRenderedFrameIndex = -1; // 강제 갱신 유도
             ResetBuffer();
@@ -355,6 +377,6 @@ public class VideoFilePlayer : IVideoSource, IDisposable
 
 public enum PlaybackDirection
 {
-    Forward = 0,
-    Backward = 1
+    Forward = 1,
+    Backward = -1
 }

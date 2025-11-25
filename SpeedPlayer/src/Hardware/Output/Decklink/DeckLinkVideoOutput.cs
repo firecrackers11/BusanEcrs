@@ -33,7 +33,6 @@ public class DeckLinkVideoOutput : IVideoOutput
     private bool _isInitialized;
     private bool _isOutputEnabled;
     private bool _disposed;
-    private IVideoSource _currentSource;
 
     public int ChannelNumber { get; }
     public bool IsActive => _isInitialized && _isOutputEnabled;
@@ -148,69 +147,65 @@ public class DeckLinkVideoOutput : IVideoOutput
         }
     }
 
-    public async Task OutputFrameAsync(VideoFrame frame, CancellationToken cancellationToken = default)
+    // IVideoOutput 인터페이스도 Task<bool>로 수정이 필요합니다.
+    public async Task<bool> OutputFrameAsync(ImageFrame frame, CancellationToken cancellationToken = default)
     {
         if (!_isInitialized || !_isOutputEnabled)
         {
-            _logger.LogWarning("Channel {Channel}: Output not initialized or not enabled", ChannelNumber);
-            return;
+            // 초기화되지 않음
+            return false;
         }
 
         if (frame == null)
         {
-            // 프레임이 없으면 마지막 프레임 반복
+            // 프레임 데이터가 없음 (기존 로직 유지 시 LastFrame 처리 등)
             if (_config.RepeatLastFrameOnStarvation && _lastFrameData != null)
             {
                 await OutputLastFrameAsync(cancellationToken);
+                // 마지막 프레임 반복도 성공으로 칠지 여부는 정책 결정 (여기선 true)
+                return true;
             }
-            return;
+            return false;
         }
 
-        // 버퍼 체크
+        // [중요] 1. 버퍼 상태 확인
+        // 루프가 너무 빠르면 여기서 걸러집니다.
         var bufferedCount = await GetBufferedFrameCountAsync();
         if (bufferedCount >= _config.MaxBufferedFrames)
         {
-            // 버퍼가 가득 찬 - 프레임 드롭
-            _logger.LogDebug("Channel {Channel}: Frame buffer full, dropping frame", ChannelNumber);
-            return;
+            // Debug 레벨로 낮춰서 로그 과다 적재 방지
+            //_logger.LogInformation("Channel {Channel}: Frame buffer full ({Count}), throttling needed", ChannelNumber, bufferedCount);
+            return false; // 호출자에게 "실패(대기 필요)" 신호 전달
         }
 
-        // 프레임 풀에서 가져오기
+        // 2. 프레임 풀 확보
         if (!_framePool.TryDequeue(out var deckLinkFrame))
         {
             _logger.LogWarning("Channel {Channel}: Frame pool exhausted", ChannelNumber);
-            return;
+            return false;
         }
 
         try
         {
-            // 프레임 버퍼 잠금
+            // 3. 버퍼 잠금 및 복사
             var lockResult = DeckLinkNative.DeckLink_LockFrameBuffer(
                 deckLinkFrame, out var bufferPtr, out var bufferSize);
 
             if (lockResult != DeckLinkNative.DeckLinkResult.Ok)
             {
-                _logger.LogError("Channel {Channel}: Failed to lock frame buffer", ChannelNumber);
-                _framePool.Enqueue(deckLinkFrame); // 다시 풀에 반환
-                return;
+                _framePool.Enqueue(deckLinkFrame);
+                return false;
             }
 
-            // 데이터 복사
             if (frame.Data.Length <= bufferSize)
             {
                 Marshal.Copy(frame.Data, 0, bufferPtr, frame.Data.Length);
-                _lastFrameData = (byte[])frame.Data.Clone(); // 마지막 프레임 저장
-            }
-            else
-            {
-                _logger.LogError("Channel {Channel}: Frame data too large ({Size} > {BufferSize})",
-                    ChannelNumber, frame.Data.Length, bufferSize);
+                _lastFrameData = (byte[])frame.Data.Clone();
             }
 
-            // 버퍼 잠금 해제
             DeckLinkNative.DeckLink_UnlockFrameBuffer(deckLinkFrame);
 
-            // 프레임 스케줄링
+            // 4. 스케줄링
             var scheduleResult = DeckLinkNative.DeckLink_ScheduleVideoFrame(
                 _outputHandle,
                 deckLinkFrame,
@@ -220,17 +215,18 @@ public class DeckLinkVideoOutput : IVideoOutput
 
             if (scheduleResult != DeckLinkNative.DeckLinkResult.Ok)
             {
-                _logger.LogError("Channel {Channel}: Failed to schedule frame", ChannelNumber);
                 _framePool.Enqueue(deckLinkFrame);
-                return;
+                return false;
             }
 
             _currentFrameTime += _displayModeInfo.FrameDuration;
+            return true; // 성공!
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Channel {Channel}: Error outputting frame", ChannelNumber);
             _framePool.Enqueue(deckLinkFrame);
+            return false;
         }
     }
 
@@ -268,11 +264,6 @@ public class DeckLinkVideoOutput : IVideoOutput
         {
             _initLock.Release();
         }
-    }
-
-    public void SetSource(IVideoSource source)
-    {
-        _currentSource = source;
     }
 
     #region Private Methods

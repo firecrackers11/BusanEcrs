@@ -3,6 +3,7 @@ using SpeedPlayer.Hardware.VideoSources.Ndi; // NdiNative
 using SpeedPlayer.Core.Models;
 using SpeedPlayer.Core.Interfaces;
 using System;
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,8 +20,8 @@ public class NdiReceiver : IVideoSource, IDisposable
     private CancellationTokenSource? _cts;
     private bool _isRunning = false;
 
-    // 현재 SDI로 내보낼 최신 프레임
-    private ImageFrame? _latestFrame = null;
+    private readonly ConcurrentQueue<ImageFrame> _frameQueue = new ConcurrentQueue<ImageFrame>();
+    private readonly int _maxBufferSize = 5;
     private readonly object _lock = new object();
 
     // NDI 연결 상태
@@ -73,26 +74,31 @@ public class NdiReceiver : IVideoSource, IDisposable
 
     // --- IVideoSource 구현 ---
 
+    public int BufferdFramesCount
+    {
+        get { return _frameQueue.Count; }
+    }
+
     public ImageFrame? GetNextFrame()
     {
         if (!_isRunning) return null;
 
-        lock (_lock)
+        // 큐에서 가장 오래된 프레임을 가져옴 (FIFO)
+        if (_frameQueue.TryDequeue(out var frame))
         {
-            // 가장 최신 프레임을 반환.
-            // 주의: NDI는 실시간이므로 VideoFilePlayer와 달리
-            // 호출 시점의 "가장 최신"을 주면 됩니다.
-            // 만약 프레임이 아직 안 들어왔으면 null 또는 이전 프레임 유지.
-            return _latestFrame;
+            return frame;
         }
+
+        return null;
     }
 
     public void ReturnFrame(ImageFrame frame)
     {
-        // Channel이나 SDI Output에서 사용이 끝난 프레임은
-        // NdiReceiverApp이 소유하고 있으므로 여기서 처리 안 함.
-        // 대신 ReceiveLoop에서 _latestFrame을 교체할 때
-        // 이전 프레임을 반납하는 로직으로 메모리 순환을 시킴.
+        // SDI 출력에서 사용이 끝난 프레임은 메모리 풀에 반납
+        if (frame != null)
+        {
+            _memoryPool.FinishRendering(frame);
+        }
     }
 
     // --- 백그라운드 수신 루프 ---
@@ -153,18 +159,21 @@ public class NdiReceiver : IVideoSource, IDisposable
                 Marshal.Copy(ndiFrame.Data, buffer.Data, 0, dataSize);
             }
 
-            // 3. 최신 프레임 교체
-            lock (_lock)
-            {
-                var oldFrame = _latestFrame;
-                _latestFrame = buffer;
+            // 3. 디코딩 완료
+            _memoryPool.FinishDecoding(buffer);
 
-                // 이전에 들고 있던 최신 프레임은 이제 구식이므로 반납
-                if (oldFrame != null)
+            // 4. 프레임을 큐에 추가
+            // 큐가 꽉 찬 경우 가장 오래된 프레임을 버림
+            if (_frameQueue.Count >= _maxBufferSize)
+            {
+                if (_frameQueue.TryDequeue(out var oldFrame))
                 {
+                    // 버려지는 프레임은 메모리 풀에 반납
                     _memoryPool.FinishRendering(oldFrame);
                 }
             }
+
+            _frameQueue.Enqueue(buffer);
         }
         catch (Exception ex)
         {
@@ -183,6 +192,12 @@ public class NdiReceiver : IVideoSource, IDisposable
         {
             NdiNative.RecvDestroy(_receiverHandle);
             _receiverHandle = IntPtr.Zero;
+        }
+
+        // 큐에 남아있는 프레임들을 모두 메모리 풀에 반납
+        while (_frameQueue.TryDequeue(out var frame))
+        {
+            _memoryPool.FinishRendering(frame);
         }
 
         _cts?.Dispose();

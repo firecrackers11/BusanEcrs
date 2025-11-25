@@ -8,8 +8,6 @@ public interface IVideoOutput : IDisposable
     bool IsActive { get; }
 
     Task InitializeAsync(CancellationToken cancellationToken = default);
-    Task OutputFrameAsync(VideoFrame frame, CancellationToken cancellationToken = default);
+    Task<bool> OutputFrameAsync(ImageFrame frame, CancellationToken cancellationToken = default);
     Task StopAsync(CancellationToken cancellationToken = default);
-
-    void SetSource(IVideoSource source);
 }

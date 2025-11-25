@@ -41,6 +41,7 @@ public class VideoChannelFactory
             );
 
         return ActivatorUtilities.CreateInstance<VideoChannel>(_sp,
+            channelProfile,
             channelProfile.OutputDeviceIndex,
             videoFilePlayer,
             ndiReceiver,

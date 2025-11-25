@@ -3,7 +3,6 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SpeedPlayer;
 using SpeedPlayer.Factory;
-using SpeedPlayer.TestPrograms;
 using SpeedPlayer.Processing;
 using SpeedPlayer.Core.Models;
 using SpeedPlayer.Core.Configuration;

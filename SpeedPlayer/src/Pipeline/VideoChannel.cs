@@ -3,6 +3,7 @@ using SpeedPlayer.Core.Models;
 using SpeedPlayer.Hardware.VideoSources.Ndi;
 using SpeedPlayer.Hardware.VideoSources.Files;
 using System;
+using SpeedPlayer.Core.Configuration;
 using SpeedPlayer.Hardware.Output.Decklink;
 
 namespace SpeedPlayer.Pipeline;
@@ -17,22 +18,30 @@ public enum ChannelSourceType
 /// 입력(File, NDI)과 출력(SDI)을 모두 소유하는 채널 클래스.
 /// IVideoSource를 구현하여 SDI 카드가 이 채널을 통해 프레임을 당겨가도록(Pull) 함.
 /// </summary>
-public class VideoChannel : IVideoSource, IDisposable
+public class VideoChannel : IDisposable
 {
     public int ChannelId { get; }
 
+    private readonly ILogger<VideoChannel> _logger;
+
     // --- 소유한 컴포넌트들 ---
+    public ChannelProfile Profile { get; init; }
     public VideoFilePlayer FilePlayer { get; }
     public NdiReceiver LiveSource { get; }
     private readonly IVideoOutput _sdiOutput; // 가상의 SDI 출력 클래스
+    private Task? _outputTask;
+    private CancellationTokenSource? _cts;
 
     // --- 상태 ---
     private ChannelSourceType _currentSourceType = ChannelSourceType.File;
     private IVideoSource _activeSource;
 
     public VideoChannel(ILogger<VideoChannel> logger,
+        ChannelProfile channelProfile,
         int id, VideoFilePlayer player, NdiReceiver ndi, IVideoOutput sdiOutput)
     {
+        _logger = logger;
+        Profile = channelProfile;
         ChannelId = id;
         FilePlayer = player;
         LiveSource = ndi;
@@ -41,22 +50,33 @@ public class VideoChannel : IVideoSource, IDisposable
         // 기본 소스 설정
         _activeSource = LiveSource;
 
-        // *** 핵심 연결 ***
-        // SDI 카드는 '이 채널(this)'을 소스로 바라봅니다.
-        // SDI 카드가 GetNextFrame()을 호출하면 -> Channel.GetNextFrame()이 호출되고
-        // -> 내부적으로 _activeSource.GetNextFrame()이 호출됩니다.
-        _sdiOutput.SetSource(this);
+        _cts = new CancellationTokenSource();
     }
 
-    // --- 출력 시작/정지 ---
     public void StartOutput()
     {
+        string baseDir = AppContext.BaseDirectory;
+        string fullPath = Path.Combine(baseDir, "50.mp4");
+
+        FilePlayer.LoadFile(fullPath); // 테스트용 파일 로드
+        FilePlayer.Play();
+        _activeSource = FilePlayer;
+        _outputTask = Task.Run(() => PlayoutLoopAsync(_cts.Token));
+
         _sdiOutput.InitializeAsync();
     }
 
     public void StopOutput()
     {
         _sdiOutput.StopAsync();
+
+        if (_cts != null)
+        {
+            _cts.Cancel();
+            _outputTask?.Wait();
+            _cts.Dispose();
+            _cts = null;
+        }
     }
 
     // --- 스위칭 로직 ---
@@ -79,23 +99,64 @@ public class VideoChannel : IVideoSource, IDisposable
         }
     }
 
-    // --- IVideoSource 구현 (SDI 카드가 호출함) ---
-    public ImageFrame? GetNextFrame()
-    {
-        // 현재 활성화된 소스에서 프레임을 가져와서 SDI로 전달
-        return _activeSource.GetNextFrame();
-    }
-
-    public void ReturnFrame(ImageFrame frame)
-    {
-        _activeSource.ReturnFrame(frame);
-    }
-
     public void Dispose()
     {
         StopOutput();
         FilePlayer.Dispose();
         LiveSource.Dispose();
-        // _sdiOutput.Dispose(); // SDI 카드도 해제
+        _sdiOutput.Dispose(); // SDI 카드도 해제
+    }
+
+    private async Task PlayoutLoopAsync(CancellationToken token)
+    {
+        // 초기 버퍼링
+        await BufferFramesAsync(3, token);
+
+        _logger.LogInformation("Channel {Channel}: Output started", ChannelId);
+
+        while (!token.IsCancellationRequested)
+        {
+            // 1. 소스에서 프레임 가져오기
+            var frame = _activeSource.GetNextFrame();
+
+            if (frame != null)
+            {
+                // 2. 덱링크로 전송 시도
+                // (ImageFrame -> VideoFrame 변환이 필요하다면 여기서 수행)
+                while (true)
+                {
+                    bool success = await _sdiOutput.OutputFrameAsync(frame, token);
+
+                    if (success)
+                    {
+                        break;
+                    }
+                    await Task.Delay(5, token);
+                }
+
+                await Task.Delay(5, token);
+
+                _activeSource.ReturnFrame(frame);
+            }
+            else
+            {
+                // 프레임이 없으면 잠시 대기
+                await Task.Delay(5, token);
+            }
+        }
+    }
+
+    private async Task BufferFramesAsync(int maxBufferCount, CancellationToken token)
+    {
+        int minBufferFrames = maxBufferCount;
+        _logger.LogInformation("Channel {Channel}: Buffering frames...", ChannelId);
+
+        while (_activeSource.BufferdFramesCount < minBufferFrames && !token.IsCancellationRequested)
+        {
+            await Task.Delay(10, token);
+        }
+
+        _logger.LogInformation("Channel {Channel}: Buffering complete ({Count} frames)",
+            ChannelId, _activeSource.BufferdFramesCount);
     }
 }
