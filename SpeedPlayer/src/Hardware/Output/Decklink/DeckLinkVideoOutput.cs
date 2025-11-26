@@ -155,14 +155,14 @@ public class DeckLinkVideoOutput : IVideoOutput
 
             // 7. 스케줄된 재생 시작
 
-            // result = DeckLinkNative.DeckLink_StartScheduledPlayback(
-            //     _outputHandle, 0, _displayModeInfo.TimeScale, 1.0);
-            //
-            // if (result != DeckLinkNative.DeckLinkResult.Ok)
-            // {
-            //     throw new InvalidOperationException(
-            //         $"Channel {ChannelNumber}: Failed to start playback: {result}");
-            // }
+            result = DeckLinkNative.DeckLink_StartScheduledPlayback(
+                _outputHandle, 0, _displayModeInfo.TimeScale, 1.0);
+
+            if (result != DeckLinkNative.DeckLinkResult.Ok)
+            {
+                throw new InvalidOperationException(
+                    $"Channel {ChannelNumber}: Failed to start playback: {result}");
+            }
 
 
             _isInitialized = true;
@@ -205,7 +205,6 @@ public class DeckLinkVideoOutput : IVideoOutput
         if (bufferedCount >= _config.MaxBufferedFrames)
         {
             // Debug 레벨로 낮춰서 로그 과다 적재 방지
-            //_logger.LogInformation("Channel {Channel}: Frame buffer full ({Count}), throttling needed", ChannelNumber, bufferedCount);
             return false; // 호출자에게 "실패(대기 필요)" 신호 전달
         }
 

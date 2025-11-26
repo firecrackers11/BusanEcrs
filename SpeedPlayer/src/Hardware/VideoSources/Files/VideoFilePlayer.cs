@@ -46,7 +46,7 @@ public class VideoFilePlayer : IVideoSource, IDisposable
     }
 
     // VideoChannel에서 버퍼링 대기 루프를 통과시키기 위해 항상 충분한 수 반환
-    public int BufferdFramesCount => 100;
+    public bool IsPlaybackReady => true;
 
     public bool LoadFile(string filePath)
     {

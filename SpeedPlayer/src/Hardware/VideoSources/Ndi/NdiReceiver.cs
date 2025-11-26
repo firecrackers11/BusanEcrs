@@ -27,6 +27,7 @@ public class NdiReceiver : IVideoSource, IDisposable
     // NDI 연결 상태
     public bool IsConnected => _receiverHandle != IntPtr.Zero;
     public string ConnectedSourceName { get; private set; } = string.Empty;
+    public bool IsPlaybackReady => _frameQueue.Count >= _maxBufferSize - 2;
 
     public NdiReceiver(ILogger<NdiReceiver> logger)
     {
@@ -70,13 +71,6 @@ public class NdiReceiver : IVideoSource, IDisposable
             _logger.LogError(ex, "NDI 연결 중 예외 발생");
             return false;
         }
-    }
-
-    // --- IVideoSource 구현 ---
-
-    public int BufferdFramesCount
-    {
-        get { return _frameQueue.Count; }
     }
 
     public ImageFrame? GetNextFrame()

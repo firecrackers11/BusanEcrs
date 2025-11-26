@@ -69,11 +69,13 @@ public class SystemBootstrapper : IHostedService
     {
         var channelProfiles = _appConfig.ChannelProfiles;
 
-        var count = 0;
         foreach (var profile in channelProfiles)
         {
             // *** 복잡한 생성 로직이 Factory로 위임되어 코드가 매우 간결해짐 ***
             var channel = _channelFactory.Create(profile);
+            // 등록 및 배선
+            _channelManager.RegisterChannel(channel);
+            _playerController.RegisterPlayer(channel.FilePlayer);
 
             if (!string.IsNullOrEmpty(profile.NdiSourceName))
             {
@@ -83,11 +85,7 @@ public class SystemBootstrapper : IHostedService
                 _logger.LogInformation("NDI 소스 '{NdiSourceName}' 연결 완료.", profile.NdiSourceName);
             }
 
-            // 등록 및 배선
-            _channelManager.RegisterChannel(channel);
-            _playerController.RegisterPlayer(channel.FilePlayer);
-            count++;
-            if (count >= 1) break;
+            break;
         }
     }
 }

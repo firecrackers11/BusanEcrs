@@ -34,39 +34,6 @@ public enum PlaybackDirection
 }
 
 /// <summary>
-/// 재생 속도 설정
-/// </summary>
-public static class PlaybackSpeed
-{
-    public const double Speed_0_2x = 0.2;
-    public const double Speed_0_5x = 0.5;
-    public const double Speed_1x = 1.0;
-    public const double Speed_2x = 2.0;
-    public const double Speed_4x = 4.0;
-    public const double Speed_8x = 8.0;
-
-    public static readonly double[] AvailableSpeeds = 
-    { 
-        Speed_0_2x, Speed_0_5x, Speed_1x, Speed_2x, Speed_4x, Speed_8x 
-    };
-
-    /// <summary>
-    /// 주어진 속도에서 프레임 스킵 간격 계산 (고속 재생용)
-    /// </summary>
-    public static int GetFrameSkipInterval(double speed)
-    {
-        return speed switch
-        {
-            <= 1.0 => 1,
-            <= 2.0 => 2,
-            <= 4.0 => 4,
-            <= 8.0 => 8,
-            _ => (int)speed
-        };
-    }
-}
-
-/// <summary>
 /// 채널 상태 정보
 /// </summary>
 public class ChannelStatus

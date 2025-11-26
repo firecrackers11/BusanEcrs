@@ -57,11 +57,10 @@ public class VideoChannel : IDisposable
     {
         string baseDir = AppContext.BaseDirectory;
         string fullPath = Path.Combine(baseDir, "50.mp4");
-
-        //FilePlayer.LoadFile(fullPath); // 테스트용 파일 로드
-        //FilePlayer.Play();
-        //_activeSource = FilePlayer;
-        _activeSource = LiveSource;
+        FilePlayer.LoadFile(fullPath); // 테스트용 파일 로드
+        FilePlayer.Play();
+        _activeSource = FilePlayer;
+        //_activeSource = LiveSource;
         _outputTask = Task.Run(() => PlayoutLoopAsync(_cts.Token));
 
         _sdiOutput.InitializeAsync();
@@ -110,21 +109,10 @@ public class VideoChannel : IDisposable
 
     private async Task PlayoutLoopAsync(CancellationToken token)
     {
-        // 초기 버퍼링
-        int prerollCount = 2;
-        for (int i = 0; i < prerollCount; i++)
+        while (!_activeSource.IsPlaybackReady)
         {
-            var frame = _activeSource.GetNextFrame();
-            if (frame != null)
-            {
-                // 아직 Playback을 Start하지 않았으므로, 시간은 흐르지 않음.
-                // ScheduleVideoFrame만 호출되어 덱링크 내부 큐에 쌓임.
-                await _sdiOutput.OutputFrameAsync(frame, token);
-            }
+            await Task.Delay(10, token);
         }
-
-        // 2. 버퍼가 찼으니 이제 하드웨어 시계 시작! (이 시점부터 20ms 카운트다운 시작)
-        ((DeckLinkVideoOutput)_sdiOutput).StartPlayback();
 
         while (!token.IsCancellationRequested)
         {
@@ -139,6 +127,7 @@ public class VideoChannel : IDisposable
             // }
 
             var frame = _activeSource.GetNextFrame();
+
             if (frame != null)
             {
                 // 2. 덱링크로 전송 시도
@@ -156,7 +145,6 @@ public class VideoChannel : IDisposable
 
                 await Task.Delay(1, token);
 
-                _activeSource.ReturnFrame(frame);
             }
             else
             {
@@ -164,19 +152,5 @@ public class VideoChannel : IDisposable
                 await Task.Delay(1, token);
             }
         }
-    }
-
-    private async Task BufferFramesAsync(int maxBufferCount, CancellationToken token)
-    {
-        int minBufferFrames = maxBufferCount;
-        _logger.LogInformation("Channel {Channel}: Buffering frames...", ChannelId);
-
-        while (_activeSource.BufferdFramesCount < minBufferFrames && !token.IsCancellationRequested)
-        {
-            await Task.Delay(10, token);
-        }
-
-        _logger.LogInformation("Channel {Channel}: Buffering complete ({Count} frames)",
-            ChannelId, _activeSource.BufferdFramesCount);
     }
 }

@@ -7,5 +7,5 @@ public interface IVideoSource
 {
     ImageFrame? GetNextFrame();
     void ReturnFrame(ImageFrame frame);
-    int BufferdFramesCount { get; }
+    bool IsPlaybackReady { get; }
 }
