@@ -27,9 +27,6 @@ public interface IVideoFilePlayer : IDisposable
     
     /// <summary>줌 배율 (1~8)</summary>
     int ZoomFactor { get; }
-    
-    /// <summary>마크 포지션 관리자</summary>
-    MarkPositionManager Marks { get; }
 
     /// <summary>비디오 파일 열기</summary>
     Task<bool> OpenAsync(string filePath, CancellationToken cancellationToken = default);

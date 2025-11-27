@@ -1,0 +1,14 @@
+using SpeedPlayer.Core.Models;
+
+namespace SpeedPlayer.Pipeline;
+
+/// <summary>
+/// The place where you call your real Player / MultiPlayerController / VideoChannel.
+/// CommandDrivenCore remains small and deterministic.
+/// </summary>
+public interface ICoreBackend
+{
+    SystemState GetState(); // replace with SystemState for strong typing
+    ControlResult CanExecute(ControlCommand cmd, object state);
+    void Execute(ControlCommand cmd);
+}

@@ -23,6 +23,8 @@ builder.Services.AddSingleton<VideoChannelFactory>();
 builder.Services.AddSingleton<MultiChannelManager>();
 builder.Services.AddSingleton<MultiPlayerController>();
 builder.Services.AddSingleton<NdiSourceFinder>();
+builder.Services.AddSingleton<ICoreBackend, CoreBackend>();
+builder.Services.AddSingleton<CommandDrivenCore>();
 
 // Worker 서비스 등록
 builder.Services.AddHostedService<SystemBootstrapper>();

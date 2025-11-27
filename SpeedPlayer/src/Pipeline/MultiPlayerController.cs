@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using SpeedPlayer.Hardware.VideoSources.Files;
 using SpeedPlayer.Core.Models;
+using SpeedPlayer.Pipeline;
 
 namespace SpeedPlayer.Pipeline;
 
@@ -29,43 +30,53 @@ public class MultiPlayerController
 
     // --- Transport Controls ---
 
-    public void PlayAll()
+    public void Record(IEnumerable<(int channelId, string filepath)>? channels)
+    {
+        _logger.LogInformation("Record All");
+    }
+
+    public void FileOpen(IEnumerable<(int channelId, string filepath)>? channels)
+    {
+        _logger.LogInformation("File Open All");
+    }
+
+    public void Play(IEnumerable<int>? channelIds)
     {
         _logger.LogInformation("Play All");
         foreach (var player in _players) player.Play();
     }
 
-    public void PauseAll()
+    public void Pause(IEnumerable<int>? channelIds)
     {
         _logger.LogInformation("Pause All");
         foreach (var player in _players) player.Pause();
     }
 
-    public void StopAll()
+    public void Stop()
     {
         _logger.LogInformation("Stop All");
         //foreach (var player in _players) player.Stop();
     }
 
-    public void StepAll(int frames)
+    public void Step(IEnumerable<int> channelIds, long frames)
     {
         // 로그는 한 번만 찍고 동작 수행
         _logger.LogInformation("Step All: {Frames}", frames);
-        //foreach (var player in _players) player.Step(frames);
+        foreach (var player in _players) player.Step(frames);
     }
 
-    public void SetSpeedAll(double speed)
+    public void SetSpeed(IEnumerable<int> channelIds, double speed)
     {
         foreach (var player in _players) player.Speed = speed;
     }
 
 
-    public void SeekAll(long frameNumber)
+    public void Seek(IEnumerable<int> channelIds, long timeMs)
     {
-        foreach (var player in _players) player.Seek(frameNumber);
+        foreach (var player in _players) player.Seek(timeMs);
     }
 
-    public void SetZoomAll(int factor, int x, int y)
+    public void SetZoom(IEnumerable<int> channelIds, int factor, int x, int y)
     {
         //foreach (var player in _players) player.SetZoom(factor, x, y);
     }

@@ -1,0 +1,9 @@
+using SpeedPlayer.Core.Models;
+
+namespace SpeedPlayer.Core.Interfaces;
+
+public interface IUiSink
+{
+    void OnState(object state); // Replace with your real SystemState if you want strong typing
+    void OnCommandResult(ControlCommand cmd, ControlResult result);
+}

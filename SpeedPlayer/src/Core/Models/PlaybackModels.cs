@@ -43,13 +43,16 @@ public class ChannelStatus
     
     /// <summary>채널 이름</summary>
     public string ChannelName { get; set; } = string.Empty;
+    public string CameraName { get; set; } = string.Empty;
     
     /// <summary>NDI 수신 활성화 여부</summary>
     public bool IsNdiActive { get; set; }
     
     /// <summary>파일 접근 가능 여부</summary>
     public bool IsFileAccessible { get; set; }
-    
+
+    public double FrameRate { get; set; } = 50;
+
     /// <summary>현재 재생 상태</summary>
     public PlaybackState State { get; set; } = PlaybackState.Stopped;
     
@@ -58,6 +61,28 @@ public class ChannelStatus
     
     /// <summary>현재 소스 타입</summary>
     public SourceType CurrentSource { get; set; } = SourceType.None;
+
+    public long CurrentPosition { get; set; }
+    public double PlaybackSpeed { get; set; } = 1.0;
+
+    public ChannelStatus() { }
+
+    public ChannelStatus(ChannelStatus other)
+    {
+        ChannelNumber = other.ChannelNumber;
+        ChannelName = other.ChannelName;
+        CameraName = other.CameraName;
+        IsNdiActive = other.IsNdiActive;
+        IsFileAccessible = other.IsFileAccessible;
+        FrameRate = other.FrameRate;
+        State = other.State;
+        IsSelected = other.IsSelected;
+        CurrentSource = other.CurrentSource;
+        CurrentPosition = other.CurrentPosition;
+        PlaybackSpeed = other.PlaybackSpeed;
+    }
+
+    public ChannelStatus Copy() => new(this);
 }
 
 /// <summary>

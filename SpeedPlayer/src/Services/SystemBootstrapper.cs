@@ -23,6 +23,8 @@ public class SystemBootstrapper : IHostedService
     private readonly VideoChannelFactory _channelFactory;
     private readonly NdiSourceFinder _ndiSourceFinder;
     private List<NdiNative.Source> _ndiSources;
+    private CommandDrivenCore _core;
+    private ICoreBackend _backend;
 
     public SystemBootstrapper(
         ILogger<SystemBootstrapper> logger,
@@ -30,7 +32,9 @@ public class SystemBootstrapper : IHostedService
         MultiChannelManager channelManager,
         MultiPlayerController playerController,
         VideoChannelFactory channelFactory,
-        NdiSourceFinder ndiSourceFinder)
+        NdiSourceFinder ndiSourceFinder,
+        CommandDrivenCore core,
+        ICoreBackend backend)
     {
         _appConfig = appConfig.Value;
         _channelManager = channelManager;
@@ -38,6 +42,8 @@ public class SystemBootstrapper : IHostedService
         _channelFactory = channelFactory;
         _logger = logger;
         _ndiSourceFinder = ndiSourceFinder;
+        _core = core;
+        _backend = backend;
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -52,7 +58,9 @@ public class SystemBootstrapper : IHostedService
         InitializeChannels();
 
         // 3단계: 시스템 가동 (SDI 출력 시작)
-        _channelManager.StartAllOutputs();
+        //_channelManager.StartAllOutputs();
+
+        _core.Start();
 
         _logger.LogInformation("시스템 초기화 완료. 송출 대기 중.");
         return Task.CompletedTask;

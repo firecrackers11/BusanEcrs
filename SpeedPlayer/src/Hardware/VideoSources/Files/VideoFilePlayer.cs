@@ -209,7 +209,7 @@ public class VideoFilePlayer : IVideoSource, IDisposable
         }
     }
 
-    public void Step(int frames)
+    public void Step(long frames)
     {
         lock (_lock)
         {

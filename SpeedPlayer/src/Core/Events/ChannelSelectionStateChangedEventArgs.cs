@@ -3,14 +3,14 @@ namespace SpeedPlayer.Core.Events;
 public class ChannelSelectionStateChangedEventArgs : EventArgs
 {
     public int ChannelNumber { get; }
-    public ChannelSelectionState OldState { get; }
-    public ChannelSelectionState NewState { get; }
+    public bool OldState { get; }
+    public bool NewState { get; }
     public DateTime ChangedAt { get; }
 
     public ChannelSelectionStateChangedEventArgs(
         int channelNumber,
-        ChannelSelectionState oldState,
-        ChannelSelectionState newState)
+        bool oldState,
+        bool newState)
     {
         ChannelNumber = channelNumber;
         OldState = oldState;
