@@ -1,0 +1,19 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SpeedPlayerGui.Converters"
+             x:Class="SpeedPlayerGui.App"
+             RequestedThemeVariant="Dark">
+    
+    <Application.Resources>
+        <ResourceDictionary>            
+            <!-- Converters -->
+            <local:IntMatchConverter x:Key="IntMatchConverter" />
+            <local:RecordingColorConverter x:Key="RecordingColorConverter" />
+            <local:ConnectionColorConverter x:Key="ConnectionColorConverter" />
+        </ResourceDictionary>
+    </Application.Resources>
+
+    <Application.Styles>
+        <FluentTheme />
+    </Application.Styles>
+</Application>

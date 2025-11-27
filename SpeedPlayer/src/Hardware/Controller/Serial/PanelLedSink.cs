@@ -1,5 +1,6 @@
 using SpeedPlayer.Core.Interfaces;
 using SpeedPlayer.Core.Models;
+using SpeedPlayer.Shared.Models;
 
 namespace SpeedPlayer.Hardware.Controller.Serial;
 

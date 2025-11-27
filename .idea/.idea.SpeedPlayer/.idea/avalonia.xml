@@ -4,6 +4,9 @@
     <option name="projectPerEditor">
       <map>
         <entry key="SpeedPlayerAvalonia/Views/MainWindow.axaml" value="SpeedPlayerAvalonia/SpeedPlayerAvalonia.csproj" />
+        <entry key="SpeedPlayerGui/App.axaml" value="SpeedPlayerGui/SpeedPlayerGui.csproj" />
+        <entry key="SpeedPlayerGui/Views/ExitConfirmDialog.axaml" value="SpeedPlayerGui/SpeedPlayerGui.csproj" />
+        <entry key="SpeedPlayerGui/Views/MainWindow.axaml" value="SpeedPlayerGui/SpeedPlayerGui.csproj" />
       </map>
     </option>
   </component>

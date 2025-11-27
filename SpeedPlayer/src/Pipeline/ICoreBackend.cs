@@ -1,4 +1,5 @@
 using SpeedPlayer.Core.Models;
+using SpeedPlayer.Shared.Models;
 
 namespace SpeedPlayer.Pipeline;
 

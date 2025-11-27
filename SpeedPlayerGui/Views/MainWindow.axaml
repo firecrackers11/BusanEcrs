@@ -1,0 +1,446 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:SpeedPlayerGui.ViewModels"
+        xmlns:sys="using:System"
+        mc:Ignorable="d" d:DesignWidth="1800" d:DesignHeight="820"
+        x:Class="SpeedPlayerGui.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="SpeedPlayer DVR Controller"
+        Width="1800" Height="820"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        ExtendClientAreaToDecorationsHint="True"
+        SystemDecorations="None"
+        CanResize="False">
+
+    <Window.Styles>
+        <Style Selector="TextBlock.label-text">
+            <Setter Property="Foreground" Value="#AAAAAA" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+            <Setter Property="Width" Value="80"/>
+        </Style>
+
+        <Style Selector="ToggleButton.toggle-control">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Width" Value="46" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="UltraBold" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background">
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Offset="0" Color="#555555"/>
+                    <GradientStop Offset="1" Color="#333333"/>
+                </LinearGradientBrush>
+            </Setter>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="ToggleButton.toggle-control:checked /template/ ContentPresenter">
+            <Setter Property="Background" Value="#00FF7F"/> <Setter Property="Foreground" Value="Black"/>
+        </Style>
+        <Style Selector="ToggleButton.toggle-control:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#444444"/>
+        </Style>
+
+        <!-- RadioButton 스타일 (ToggleButton과 동일하게) -->
+        <Style Selector="RadioButton.radio-control">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="Width" Value="46" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="UltraBold" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background">
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Offset="0" Color="#555555"/>
+                    <GradientStop Offset="1" Color="#333333"/>
+                </LinearGradientBrush>
+            </Setter>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="RootBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter Name="PART_ContentPresenter"
+                                        Content="{TemplateBinding Content}"
+                                        ContentTemplate="{TemplateBinding ContentTemplate}"
+                                        HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="RadioButton.radio-control:checked /template/ Border#RootBorder">
+            <Setter Property="Background" Value="#00FF7F"/>
+        </Style>
+        <Style Selector="RadioButton.radio-control:checked /template/ ContentPresenter">
+            <Setter Property="TextBlock.Foreground" Value="Black"/>
+        </Style>
+        <Style Selector="RadioButton.radio-control:pointerover /template/ Border#RootBorder">
+            <Setter Property="Background" Value="#444444"/>
+        </Style>
+
+        <Style Selector="Button.control-button">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Background">
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Offset="0" Color="#555555"/>
+                    <GradientStop Offset="1" Color="#333333"/>
+                </LinearGradientBrush>
+            </Setter>
+        </Style>
+        <Style Selector="Button.control-button:pressed /template/ ContentPresenter">
+             <Setter Property="Background">
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Offset="0" Color="#0064D9"/>
+                    <GradientStop Offset="1" Color="#005EC3"/>
+                </LinearGradientBrush>
+            </Setter>
+        </Style>
+
+        <Style Selector="CheckBox.status-checkbox">
+            <Setter Property="Foreground" Value="Gray"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="5" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border Name="RootBorder" CornerRadius="10" BorderThickness="2" BorderBrush="Gray" Background="#222222" Padding="10,5">
+                         <TextBlock Text="{TemplateBinding Content}"
+                                   Foreground="{TemplateBinding Foreground}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="CheckBox.status-checkbox:checked /template/ Border#RootBorder">
+            <Setter Property="Background">
+                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Offset="0" Color="#555555"/>
+                    <GradientStop Offset="0.5" Color="#111111"/>
+                    <GradientStop Offset="1" Color="#222222"/>
+                </LinearGradientBrush>
+            </Setter>
+        </Style>
+        <Style Selector="CheckBox.status-checkbox:checked /template/ TextBlock">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Effect">
+                <DropShadowEffect Color="White" BlurRadius="15" Opacity="0.8"/>
+            </Setter>
+        </Style>
+
+        <Style Selector="Button.play-control">
+            <Setter Property="Margin" Value="5" /> <Setter Property="Width" Value="100" />
+            <Setter Property="Height" Value="100" />
+            <Setter Property="HorizontalContentAlignment" Value="Center"/> <Setter Property="VerticalContentAlignment" Value="Center"/>   <Setter Property="Background">
+                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Offset="0" Color="#555555"/>
+                    <GradientStop Offset="1" Color="#333333"/>
+                </LinearGradientBrush>
+            </Setter>
+            <Setter Property="CornerRadius" Value="5"/>
+        </Style>
+
+        <Style Selector="Button.play-control.btn-play ContentPresenter">
+            <Setter Property="Content">
+                <Template>
+                    <Path Data="M 0 0 L 30 20 L 0 40 Z" Fill="LightGray" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Template>
+            </Setter>
+        </Style>
+        <Style Selector="Button.play-control.btn-stop ContentPresenter">
+            <Setter Property="Content">
+                <Template>
+                    <Rectangle Width="30" Height="30" Fill="LightGray" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Template>
+            </Setter>
+        </Style>
+        <Style Selector="Button.play-control.btn-pause ContentPresenter">
+            <Setter Property="Content">
+                <Template>
+                     <Grid ColumnDefinitions="10,10,10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Rectangle Grid.Column="0" Width="10" Height="30" Fill="LightGray"/>
+                        <Rectangle Grid.Column="2" Width="10" Height="30" Fill="LightGray"/>
+                     </Grid>
+                </Template>
+            </Setter>
+        </Style>
+        <Style Selector="Button.play-control.btn-rewind ContentPresenter">
+            <Setter Property="Content">
+                <Template>
+                    <Path Data="M 30 0 L 0 20 L 30 40 M 60 0 L 30 20 L 60 40" Fill="LightGray" Stroke="LightGray" StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Template>
+            </Setter>
+        </Style>
+        <Style Selector="Button.play-control.btn-ff ContentPresenter">
+            <Setter Property="Content">
+                <Template>
+                    <Path Data="M 0 0 L 30 20 L 0 40 M 30 0 L 60 20 L 30 40" Fill="LightGray" Stroke="LightGray" StrokeThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Template>
+            </Setter>
+        </Style>
+        <Style Selector="Button.play-control.btn-stepback ContentPresenter">
+             <Setter Property="Content">
+                <Template>
+                    <StackPanel Orientation="Horizontal" Spacing="0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                         <Rectangle Width="5" Height="40" Fill="LightGray"/>
+                         <Path Data="M 30 0 L 0 20 L 30 40" Fill="LightGray" Margin="5,0,0,0"/>
+                    </StackPanel>
+                </Template>
+            </Setter>
+        </Style>
+        <Style Selector="Button.play-control.btn-stepfwd ContentPresenter">
+            <Setter Property="Content">
+                <Template>
+                    <StackPanel Orientation="Horizontal" Spacing="0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Path Data="M 0 0 L 30 20 L 0 40" Fill="LightGray" Margin="0,0,5,0"/>
+                        <Rectangle Width="5" Height="40" Fill="LightGray"/>
+                    </StackPanel>
+                </Template>
+            </Setter>
+        </Style>
+        <Style Selector="Button.play-control.btn-rec ContentPresenter">
+            <Setter Property="Content">
+                <Template>
+                    <Ellipse Width="30" Height="30" Fill="Red" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Template>
+            </Setter>
+        </Style>
+
+        <Style Selector="Button.power-btn">
+            <Setter Property="Width" Value="80"/>
+            <Setter Property="Height" Value="80"/>
+            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/> <Setter Property="VerticalContentAlignment" Value="Center"/>   <Setter Property="Background">
+                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Offset="0" Color="#555555"/>
+                    <GradientStop Offset="1" Color="#333333"/>
+                </LinearGradientBrush>
+            </Setter>
+            <Setter Property="Content">
+                <Template>
+                    <Path Data="M12 2 L12 10 M16.1 5 A 9 9 0 1 1 7.9 5"
+                          Stroke="LightGray" StrokeThickness="2.5"
+                          Width="24" Height="24" Stretch="Uniform"
+                          RenderTransformOrigin="0.5,0.5"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"/> </Template>
+            </Setter>
+        </Style>
+
+        <Styles>
+            <Style Selector="CalendarDatePicker /template/ TextBox#PART_TextBox">
+                <Setter Property="IsReadOnly" Value="True"/>
+                <Setter Property="Focusable" Value="False"/>
+                <Setter Property="IsTabStop" Value="False"/>
+            </Style>
+        </Styles>
+
+    </Window.Styles>
+
+    <Grid Background="#222222">
+        <Border CornerRadius="10" Background="#333333" Margin="10" BorderThickness="0">
+            <Grid Margin="15">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" /> <RowDefinition Height="*" />    <RowDefinition Height="Auto" /> </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" /> <ColumnDefinition Width="*" />    <ColumnDefinition Width="Auto" /> </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Vertical" Spacing="5">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="ROUNDS" Classes="label-text"/>
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Content="1R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="1" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=1, Mode=OneWay}" />
+                                <RadioButton Content="2R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="2" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=2, Mode=OneWay}" />
+                                <RadioButton Content="3R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="3" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=3, Mode=OneWay}" />
+                                <RadioButton Content="4R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="4" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=4, Mode=OneWay}" />
+                                <RadioButton Content="5R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="5" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=5, Mode=OneWay}" />
+                                <RadioButton Content="6R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="6" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=6, Mode=OneWay}" />
+                                <RadioButton Content="7R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="7" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=7, Mode=OneWay}" />
+                                <RadioButton Content="8R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="8" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=8, Mode=OneWay}" />
+                                <RadioButton Content="9R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="9" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=9, Mode=OneWay}" />
+                                <RadioButton Content="10R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="10" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=10, Mode=OneWay}" />
+                                <RadioButton Content="11R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="11" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=11, Mode=OneWay}" />
+                                <RadioButton Content="12R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="12" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=12, Mode=OneWay}" />
+                                <RadioButton Content="13R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="13" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=13, Mode=OneWay}" />
+                                <RadioButton Content="14R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="14" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=14, Mode=OneWay}" />
+                                <RadioButton Content="15R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="15" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=15, Mode=OneWay}" />
+                                <RadioButton Content="16R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="16" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=16, Mode=OneWay}" />
+                                <RadioButton Content="17R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="17" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=17, Mode=OneWay}" />
+                                <RadioButton Content="18R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="18" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=18, Mode=OneWay}" />
+                                <RadioButton Content="19R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="19" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=19, Mode=OneWay}" />
+                                <RadioButton Content="20R" Classes="radio-control" GroupName="Rounds" Command="{Binding SelectRoundCommand}" CommandParameter="20" IsChecked="{Binding SelectedRound, Converter={StaticResource IntMatchConverter}, ConverterParameter=20, Mode=OneWay}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="LAPS" Classes="label-text"/>
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Content="1L" Classes="radio-control" GroupName="Laps" Command="{Binding SelectLapCommand}" CommandParameter="1" IsChecked="{Binding SelectedLap, Converter={StaticResource IntMatchConverter}, ConverterParameter=1, Mode=OneWay}" />
+                                <RadioButton Content="2L" Classes="radio-control" GroupName="Laps" Command="{Binding SelectLapCommand}" CommandParameter="2" IsChecked="{Binding SelectedLap, Converter={StaticResource IntMatchConverter}, ConverterParameter=2, Mode=OneWay}" />
+                                <RadioButton Content="3L" Classes="radio-control" GroupName="Laps" Command="{Binding SelectLapCommand}" CommandParameter="3" IsChecked="{Binding SelectedLap, Converter={StaticResource IntMatchConverter}, ConverterParameter=3, Mode=OneWay}" />
+                                <RadioButton Content="4L" Classes="radio-control" GroupName="Laps" Command="{Binding SelectLapCommand}" CommandParameter="4" IsChecked="{Binding SelectedLap, Converter={StaticResource IntMatchConverter}, ConverterParameter=4, Mode=OneWay}" />
+                                <RadioButton Content="5L" Classes="radio-control" GroupName="Laps" Command="{Binding SelectLapCommand}" CommandParameter="5" IsChecked="{Binding SelectedLap, Converter={StaticResource IntMatchConverter}, ConverterParameter=5, Mode=OneWay}" />
+                                <RadioButton Content="6L" Classes="radio-control" GroupName="Laps" Command="{Binding SelectLapCommand}" CommandParameter="6" IsChecked="{Binding SelectedLap, Converter={StaticResource IntMatchConverter}, ConverterParameter=6, Mode=OneWay}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="CORNERS" Classes="label-text"/>
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton Content="1C" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="1" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=1, Mode=OneWay}" />
+                                <RadioButton Content="2C" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="2" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=2, Mode=OneWay}" />
+                                <RadioButton Content="3C" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="3" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=3, Mode=OneWay}" />
+                                <RadioButton Content="4C" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="4" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=4, Mode=OneWay}" />
+                                <RadioButton Content="1cen" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="5" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=5, Mode=OneWay}" />
+                                <RadioButton Content="2cen" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="6" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=6, Mode=OneWay}" />
+                                <RadioButton Content="Home" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="0" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=0, Mode=OneWay}" />
+                                <RadioButton Content="Back" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="7" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=7, Mode=OneWay}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="Auto, 20, Auto">
+                             <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                <TextBlock Text="CAMERAS" Classes="label-text"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <ToggleButton Content="1C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="1" IsChecked="{Binding IsCamera1Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="2C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="2" IsChecked="{Binding IsCamera2Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="3C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="3" IsChecked="{Binding IsCamera3Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="4C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="4" IsChecked="{Binding IsCamera4Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="5C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="5" IsChecked="{Binding IsCamera5Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="6C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="6" IsChecked="{Binding IsCamera6Selected, Mode=OneWay}" />
+                                    <Button Content="ALL" Classes="control-button" Width="50" Command="{Binding AllCameraCommand}" />
+                                </StackPanel>
+                             </StackPanel>
+
+                             <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                <TextBlock Text="PLAYERS" Classes="label-text"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton Content="1P" Classes="radio-control" GroupName="Players" Command="{Binding SelectPlayerCommand}" CommandParameter="1" IsChecked="{Binding SelectedPlayer, Converter={StaticResource IntMatchConverter}, ConverterParameter=1, Mode=OneWay}" />
+                                    <RadioButton Content="2P" Classes="radio-control" GroupName="Players" Command="{Binding SelectPlayerCommand}" CommandParameter="2" IsChecked="{Binding SelectedPlayer, Converter={StaticResource IntMatchConverter}, ConverterParameter=2, Mode=OneWay}" />
+                                    <RadioButton Content="3P" Classes="radio-control" GroupName="Players" Command="{Binding SelectPlayerCommand}" CommandParameter="3" IsChecked="{Binding SelectedPlayer, Converter={StaticResource IntMatchConverter}, ConverterParameter=3, Mode=OneWay}" />
+                                    <RadioButton Content="4P" Classes="radio-control" GroupName="Players" Command="{Binding SelectPlayerCommand}" CommandParameter="4" IsChecked="{Binding SelectedPlayer, Converter={StaticResource IntMatchConverter}, ConverterParameter=4, Mode=OneWay}" />
+                                    <RadioButton Content="5P" Classes="radio-control" GroupName="Players" Command="{Binding SelectPlayerCommand}" CommandParameter="5" IsChecked="{Binding SelectedPlayer, Converter={StaticResource IntMatchConverter}, ConverterParameter=5, Mode=OneWay}" />
+                                    <RadioButton Content="6P" Classes="radio-control" GroupName="Players" Command="{Binding SelectPlayerCommand}" CommandParameter="6" IsChecked="{Binding SelectedPlayer, Converter={StaticResource IntMatchConverter}, ConverterParameter=6, Mode=OneWay}" />
+                                    <RadioButton Content="7P" Classes="radio-control" GroupName="Players" Command="{Binding SelectPlayerCommand}" CommandParameter="7" IsChecked="{Binding SelectedPlayer, Converter={StaticResource IntMatchConverter}, ConverterParameter=7, Mode=OneWay}" />
+                                </StackPanel>
+                             </StackPanel>
+                        </Grid>
+
+                        <Grid>
+                            <CalendarDatePicker Name="DatePicker"
+                                                Width="150"
+                                                SelectedDate="{Binding SelectedDate, Mode=TwoWay}"
+                                                SelectedDateChanged="DatePicker_OnSelectedDateChanged"/>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Grid.Row="1" Margin="0,20,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*" />
+                        <ColumnDefinition Width="20" />
+                        <ColumnDefinition Width="1*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Grid.Column="0">
+                        <Grid Grid.Row="0" ColumnDefinitions="*, 20, *">
+                            <Border Grid.Column="0" Background="Black" BorderBrush="#444444" BorderThickness="1">
+                                <TextBlock Text="Video 1" Foreground="#666666" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <Border Grid.Column="2" Background="Black" BorderBrush="#444444" BorderThickness="1">
+                                <TextBlock Text="Video 2" Foreground="#666666" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                    </Grid>
+
+                    <Grid Grid.Column="2" RowDefinitions="Auto, 50, Auto, Auto, Auto, Auto, *">
+                        <UniformGrid Rows="1">
+                            <CheckBox Content="SHUTTLE" Classes="status-checkbox"/>
+                            <CheckBox Content="JOG" Classes="status-checkbox"/>
+                            <CheckBox Content="F.W" Classes="status-checkbox"/>
+                            <CheckBox Content="PLAY" Classes="status-checkbox" IsChecked="True"/>
+                            <CheckBox Content="F.F" Classes="status-checkbox"/>
+                            <CheckBox Content="STILL" Classes="status-checkbox"/>
+                            <CheckBox Content="REC" Classes="status-checkbox" Foreground="Red" />
+                        </UniformGrid>
+                        
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Left" Spacing="5">
+                            <TextBlock Text="● REC" Foreground="Red" FontSize="24" FontWeight="Bold" IsVisible="{Binding IsRecording}"/>
+                            <TextBlock Text="00:00:00" Foreground="Red" FontSize="24" FontWeight="Bold" IsVisible="{Binding IsRecording}"/>
+                        </StackPanel>
+                        
+                        <Viewbox Grid.Row="3" Margin="0,20,0,20" HorizontalAlignment="Left">
+                            <TextBlock Text="{Binding FormattedTime, FallbackValue='00:00:00.00'}"
+                                       FontSize="48"
+                                       FontFamily="Courier New"
+                                       FontWeight="Bold"
+                                       Foreground="White"/>
+                        </Viewbox>
+
+                        <Viewbox Grid.Row="4">
+                            <UniformGrid Grid.Row="2" Rows="1">
+                                <Button Classes="play-control btn-rewind" Command="{Binding FastBackwardCommand}" ToolTip.Tip="Fast Backward" />
+                                <Button Classes="play-control btn-stepback" Command="{Binding StepBackwardCommand}" ToolTip.Tip="Previous Frame" />
+                                <Button Classes="play-control btn-play" Command="{Binding PlayCommand}" ToolTip.Tip="Play" />
+                                <Button Classes="play-control btn-stepfwd" Command="{Binding StepForwardCommand}" ToolTip.Tip="Next Frame" />
+                                <Button Classes="play-control btn-ff" Command="{Binding FastForwardCommand}" ToolTip.Tip="Fast Forward" />
+
+                                <Button Classes="play-control btn-stop" Command="{Binding StopCommand}" ToolTip.Tip="Stop" />
+                                <Button Classes="play-control btn-pause" Command="{Binding PauseCommand}" ToolTip.Tip="Pause" />
+                                <Border /> 
+                                <Button Classes="play-control btn-rec" Command="{Binding RecordCommand}" ToolTip.Tip="Record"/>
+                            </UniformGrid>
+                        </Viewbox>
+                        
+                        <Grid Grid.Row="5" Margin="0, 20, 0, 0">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                <TextBlock Text="MARK" Classes="label-text"/>
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <Button Content="IN" Classes="control-button" Width="70" Command="{Binding MarkInCommand}" />
+                                    <Button Content="OUT" Classes="control-button" Width="70" Command="{Binding MarkOutCommand}" />
+                                    <Button Content="CLEAR" Classes="control-button" Width="70" Command="{Binding MarkClearCommand}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <Button Classes="power-btn"
+                Name="ButtonExit"
+                Margin="20"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Click="ButtonExit_OnClick"/>
+    </Grid>
+</Window>

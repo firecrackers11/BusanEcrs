@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using SpeedPlayer.Core.Models;
 using SpeedPlayer.Core.Interfaces;
+using SpeedPlayer.Shared.Models;
 
 namespace SpeedPlayer.Pipeline;
 
@@ -85,5 +86,15 @@ public sealed class CommandDrivenCore : IAsyncDisposable
             try { await _loop.ConfigureAwait(false); } catch { /* ignore */ }
         }
         _cts.Dispose();
+    }
+
+    // 이미 RegisterSink와 PublishState에서 _gate를 쓰고 있으므로
+// RemoveSink도 반드시 _gate를 써야 합니다.
+    public void RemoveSink(IUiSink sink)
+    {
+        lock (_gate)
+        {
+            _sinks.Remove(sink);
+        }
     }
 }

@@ -1,0 +1,22 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SpeedPlayerGui.Views.ExitConfirmDialog"
+        Width="420" Height="180"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Title="종료 확인">
+    <StackPanel Margin="16" Spacing="14">
+        <TextBlock Text="프로그램을 종료합니까?"
+                   FontSize="16"
+                   HorizontalAlignment="Center"/>
+
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Center"
+                    Spacing="10"
+                    Margin="0,10,0,0">
+            <Button Width="120" Content="재생기 종료" Click="OnPlayerExit"/>
+            <Button Width="140" Content="전체 시스템 종료" Click="OnSystemShutdown"/>
+            <Button Width="80"  Content="취소" Click="OnCancel"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -7,17 +7,31 @@ using SpeedPlayer.Processing;
 using SpeedPlayer.Core.Models;
 using SpeedPlayer.Core.Configuration;
 using SpeedPlayer.Hardware.VideoSources.Ndi;
+using SpeedPlayer.Network.Gui;
 using SpeedPlayer.Pipeline;
 using SpeedPlayer.Services;
+using ProtoBuf.Grpc.Server;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using ProtoBuf.Grpc;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 
 FFmpegInitializer.Initialize();
 
 // WorkerService 호스트 빌더 생성
-var builder = Host.CreateApplicationBuilder(args);
+var builder = WebApplication.CreateBuilder(args);
 
+builder.WebHost.ConfigureKestrel(o =>
+{
+    o.ListenLocalhost(50051, p => p.Protocols = HttpProtocols.Http2); // gRPC
+    o.ListenLocalhost(5000,  p => p.Protocols = HttpProtocols.Http1); // 브라우저 테스트용
+});
 builder.Services.AddSystemd();
 
 builder.Services.Configure<AppConfig>(builder.Configuration.GetSection("AppConfig"));
+
+// [중요] CodeFirstGrpc 서비스 등록
+builder.Services.AddCodeFirstGrpc();
 
 builder.Services.AddSingleton<VideoChannelFactory>();
 builder.Services.AddSingleton<MultiChannelManager>();
@@ -25,10 +39,19 @@ builder.Services.AddSingleton<MultiPlayerController>();
 builder.Services.AddSingleton<NdiSourceFinder>();
 builder.Services.AddSingleton<ICoreBackend, CoreBackend>();
 builder.Services.AddSingleton<CommandDrivenCore>();
+builder.Services.AddSingleton<RemoteServiceImpl>();
+builder.Services.AddSingleton<ServerGuiAdapter>();
 
 // Worker 서비스 등록
 builder.Services.AddHostedService<SystemBootstrapper>();
 
 // 호스트 빌드 및 실행
-var host = builder.Build();
-await host.RunAsync();
+var app = builder.Build();
+
+// [핵심] 아답터 강제 기동 (이벤트 연결을 위해 필수)
+app.Services.GetRequiredService<ServerGuiAdapter>();
+
+app.MapGrpcService<RemoteServiceImpl>();
+app.MapGet("/", () => "SpeedPlayer Host Ready");
+
+await app.RunAsync();

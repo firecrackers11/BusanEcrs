@@ -1,4 +1,5 @@
 using SpeedPlayer.Core.Models;
+using SpeedPlayer.Shared.Models;
 
 namespace SpeedPlayer.Hardware.Controller;
 
@@ -54,20 +55,20 @@ public class DvrProtocolInterpreter
         if (io >= InputConsts.ROUND_START && io < InputConsts.ROUND_START + 20)
         {
             var roundNum = io - InputConsts.ROUND_START + 1; // 1-based index
-            cmd = new ControlCommand(ControlCommandId.SelectRound, IntValue: roundNum);
+            cmd = new ControlCommand(ControlCommandId.SelectRound, intValue: roundNum);
         }
         // --- Lap (1~6) ---
         else if (io >= InputConsts.LAP_START && io < InputConsts.LAP_START + 6)
         {
             var lapNum = io - InputConsts.LAP_START + 1;
-            cmd = new ControlCommand(ControlCommandId.SelectLap, IntValue: lapNum);
+            cmd = new ControlCommand(ControlCommandId.SelectLap, intValue: lapNum);
         }
         // --- Corner ---
         else if (io >= InputConsts.CORNER_START && io <= InputConsts.CORNER_HOME)
         {
             // 기존 로직 유지: Home은 0, 나머지는 1부터 시작
             int cornerVal = (io == InputConsts.CORNER_HOME) ? 0 : (io - InputConsts.CORNER_START + 1);
-            cmd = new ControlCommand(ControlCommandId.SelectCorner, IntValue: cornerVal);
+            cmd = new ControlCommand(ControlCommandId.SelectCorner, intValue: cornerVal);
         }
         // --- Camera ---
         else if (io >= InputConsts.CAM_START && io <= InputConsts.CAM_FIX)
@@ -77,12 +78,12 @@ public class DvrProtocolInterpreter
             else if (io == InputConsts.CAM_FIX)
                 cmd = new ControlCommand(ControlCommandId.CameraFix);
             else
-                cmd = new ControlCommand(ControlCommandId.SelectCamera, IntValue: io - InputConsts.CAM_START + 1);
+                cmd = new ControlCommand(ControlCommandId.SelectCamera, intValue: io - InputConsts.CAM_START + 1);
         }
         // --- Player Select ---
         else if (io >= InputConsts.PLAYER_START && io < InputConsts.PLAYER_START + 7)
         {
-            cmd = new ControlCommand(ControlCommandId.SelectPlayer, IntValue: io - InputConsts.PLAYER_START + 1);
+            cmd = new ControlCommand(ControlCommandId.SelectPlayer, intValue: io - InputConsts.PLAYER_START + 1);
         }
 
         // 2. Direct Logic (단순 기능 버튼들)
@@ -111,8 +112,8 @@ public class DvrProtocolInterpreter
                 case InputConsts.CALL_CHECK:    cmd = new ControlCommand(ControlCommandId.CallPlayerCheck); break;
 
                 // Jog는 Delta 값을 IntValue에 넣어서 처리
-                case InputConsts.JOG_FWD:       cmd = new ControlCommand(ControlCommandId.Jog, IntValue: 1); break;
-                case InputConsts.JOG_BACK:      cmd = new ControlCommand(ControlCommandId.Jog, IntValue: -1); break;
+                case InputConsts.JOG_FWD:       cmd = new ControlCommand(ControlCommandId.Jog, intValue: 1); break;
+                case InputConsts.JOG_BACK:      cmd = new ControlCommand(ControlCommandId.Jog, intValue: -1); break;
             }
         }
 

@@ -1,5 +1,6 @@
 using SpeedPlayer.Core.Models;
 using SpeedPlayer.Helper;
+using SpeedPlayer.Shared.Models;
 
 namespace SpeedPlayer.Pipeline;
 
@@ -34,7 +35,7 @@ public sealed class CoreBackend : ICoreBackend
 
     public void Execute(ControlCommand cmd)
     {
-        switch (cmd.Id)
+        switch (cmd.CommandId)
         {
             case ControlCommandId.Play:
             {
