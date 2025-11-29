@@ -57,11 +57,32 @@ public class MainWindowViewModel : ViewModelBase
         // 상태 수신 이벤트 연결
         _sink.StateReceived += OnStateReceived;
 
-        // Commands 초기화
+        // [추가] 연결 상태 변경 이벤트 구독
+        _client.ConnectionStatusChanged += OnConnectionStatusChanged;
+
         InitializeCommands();
 
-        // gRPC 연결 시작
-        _ = ConnectToHost();
+        // [수정] 기존 ConnectToHost() 호출 대신 루프 시작 요청
+        _client.StartConnectionLoop();
+    }
+
+    private void OnConnectionStatusChanged(bool isConnected)
+    {
+        // UI 스레드에서 실행 보장
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            IsConnected = isConnected;
+            if (isConnected)
+            {
+                ConnectionStatus = "연결됨";
+                ShowStatusMessage("Host에 연결되었습니다", true);
+            }
+            else
+            {
+                ConnectionStatus = "연결 끊김 (재접속 중...)";
+                ShowStatusMessage("서버와의 연결이 끊어졌습니다.", false);
+            }
+        });
     }
 
     private void InitializeCommands()
@@ -357,31 +378,31 @@ public class MainWindowViewModel : ViewModelBase
 
     #endregion
 
-    private async Task ConnectToHost()
-    {
-        try
-        {
-            await _client.ConnectAsync();
-            // 이제 그냥 호출해도 UpdateStatus 내부에서 알아서 처리함
-            ShowStatusMessage("Host에 연결되었습니다", true);
-
-            // 단, 다른 프로퍼티(IsConnected 등)는 여전히 Post로 감싸야 함
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                IsConnected = true;
-                ConnectionStatus = "연결됨";
-            });
-        }
-        catch (Exception ex)
-        {
-            ShowStatusMessage($"연결 실패: {ex.Message}", false);
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                IsConnected = false;
-                ConnectionStatus = "연결 실패";
-            });
-        }
-    }
+    // private async Task ConnectToHost()
+    // {
+    //     try
+    //     {
+    //         await _client.ConnectAsync();
+    //         // 이제 그냥 호출해도 UpdateStatus 내부에서 알아서 처리함
+    //         ShowStatusMessage("Host에 연결되었습니다", true);
+    //
+    //         // 단, 다른 프로퍼티(IsConnected 등)는 여전히 Post로 감싸야 함
+    //         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    //         {
+    //             IsConnected = true;
+    //             ConnectionStatus = "연결됨";
+    //         });
+    //     }
+    //     catch (Exception ex)
+    //     {
+    //         ShowStatusMessage($"연결 실패: {ex.Message}", false);
+    //         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    //         {
+    //             IsConnected = false;
+    //             ConnectionStatus = "연결 실패";
+    //         });
+    //     }
+    // }
 
     private void OnStateReceived(AppStateSnapshot state)
     {

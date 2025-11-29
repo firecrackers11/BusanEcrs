@@ -53,7 +53,6 @@ public class MultiPlayerController
                 _logger.LogInformation("File Open Error: {Message}", e.Message);
                 throw;
             }
-
         }
 
         _logger.LogInformation("File Open All");

@@ -11,10 +11,6 @@ using SpeedPlayer.Shared.Services;
 
 namespace SpeedPlayerGui.Services;
 
-/// <summary>
-/// gRPC 컨트롤러 클라이언트 - CancellationToken 버전
-/// (DefaultProxyCache 초기화 오류 해결)
-/// </summary>
 public sealed class ControllerClient : IDisposable
 {
     private readonly string _serverAddress;
@@ -22,9 +18,24 @@ public sealed class ControllerClient : IDisposable
     private readonly Channel<ControlCommand> _commandChannel;
     private GrpcChannel? _channel;
     private CancellationTokenSource? _cancellationTokenSource;
-    private Task? _streamTask;
+    private Task? _connectionLoopTask; // 루프 태스크
 
-    public bool IsConnected { get; private set; }
+    // [추가] 연결 상태 변경 알림 이벤트
+    public event Action<bool>? ConnectionStatusChanged;
+
+    private bool _isConnected;
+    public bool IsConnected
+    {
+        get => _isConnected;
+        private set
+        {
+            if (_isConnected != value)
+            {
+                _isConnected = value;
+                ConnectionStatusChanged?.Invoke(_isConnected);
+            }
+        }
+    }
 
     public ControllerClient(string serverAddress, GuiSink sink)
     {
@@ -33,183 +44,113 @@ public sealed class ControllerClient : IDisposable
         _commandChannel = Channel.CreateUnbounded<ControlCommand>();
     }
 
-    /// <summary>
-    /// 명령 전송
-    /// </summary>
     public void SendCommand(ControlCommand command)
     {
-        if (!IsConnected)
-        {
-            Console.WriteLine($"⚠️ 서버에 연결되지 않음 - 명령 무시: {command.CommandId}");
-            return;
-        }
-
-        if (!_commandChannel.Writer.TryWrite(command))
-        {
-            Console.WriteLine($"⚠️ 명령 큐 쓰기 실패: {command.CommandId}");
-        }
+        if (!IsConnected) return;
+        _commandChannel.Writer.TryWrite(command);
     }
 
-    /// <summary>
-    /// 서버에 연결
-    /// </summary>
-    public async Task ConnectAsync()
+    // [수정] 연결 루프 시작 메서드
+    public void StartConnectionLoop()
     {
-        try
+        if (_connectionLoopTask != null) return; // 이미 실행 중
+
+        _cancellationTokenSource = new CancellationTokenSource();
+
+        // 백그라운드에서 계속 연결을 시도하는 루프 실행
+        _connectionLoopTask = Task.Run(() => ConnectionLoop(_cancellationTokenSource.Token));
+    }
+
+    // [추가] 재접속 로직이 포함된 무한 루프
+    private async Task ConnectionLoop(CancellationToken token)
+    {
+        Console.WriteLine("🔄 연결 관리 루프 시작");
+
+        while (!token.IsCancellationRequested)
         {
-            Console.WriteLine($"🔗 서버 연결 시도: {_serverAddress}");
-
-            // gRPC 채널 생성
-            _channel = GrpcChannel.ForAddress(_serverAddress, new GrpcChannelOptions
-            {
-                MaxReceiveMessageSize = 10 * 1024 * 1024, // 10MB
-                MaxSendMessageSize = 10 * 1024 * 1024,
-                ThrowOperationCanceledOnCancellation = true
-            });
-
-            _cancellationTokenSource = new CancellationTokenSource();
-
-            // [중요] protobuf-net.Grpc 클라이언트 생성
-            // 여기서 TypeInitializationException이 발생할 수 있음
-            Console.WriteLine("📡 gRPC 서비스 클라이언트 생성 중...");
-
-            IControllerService client;
             try
             {
-                client = _channel.CreateGrpcService<IControllerService>();
-                Console.WriteLine("✅ gRPC 서비스 클라이언트 생성 완료!");
+                // 채널이 닫혀있으면 다시 생성
+                if (_channel == null || _channel.State == Grpc.Core.ConnectivityState.Shutdown)
+                {
+                    _channel = GrpcChannel.ForAddress(_serverAddress, new GrpcChannelOptions
+                    {
+                        MaxReceiveMessageSize = 10 * 1024 * 1024,
+                        MaxSendMessageSize = 10 * 1024 * 1024,
+                        ThrowOperationCanceledOnCancellation = true
+                    });
+                }
+
+                Console.WriteLine($"🔗 서버 연결 시도: {_serverAddress}");
+                var client = _channel.CreateGrpcService<IControllerService>();
+
+                // 1. 스트림 객체 생성 (여기서는 아직 통신 안 함!)
+                var commandStream = ReadCommands(token);
+                var stateStream = client.ControlStream(commandStream, token);
+
+                // [수정 전] 여기서 IsConnected = true를 했기 때문에 서버가 꺼져 있어도 통과했음
+                // Console.WriteLine("✅ 서버 스트림 연결 성공!");
+
+                // 2. 실제 데이터 수신 대기 (여기서 실제 접속 시도 발생)
+                await foreach (var state in stateStream.WithCancellation(token))
+                {
+                    // [수정 후] 첫 데이터를 무사히 받아야 진짜 연결된 것임
+                    if (!IsConnected)
+                    {
+                        Console.WriteLine("✅ 서버 스트림 데이터 수신 시작 (진짜 연결됨!)");
+                        IsConnected = true;
+                    }
+
+                    _sink.OnState(state);
+                }
             }
-            catch (TypeInitializationException ex)
+            catch (OperationCanceledException)
             {
-                Console.WriteLine("❌❌❌ protobuf-net.Grpc 초기화 실패! ❌❌❌");
-                Console.WriteLine($"실패한 타입: {ex.TypeName}");
-
-                if (ex.InnerException != null)
-                {
-                    Console.WriteLine($"내부 예외 타입: {ex.InnerException.GetType().Name}");
-                    Console.WriteLine($"내부 예외 메시지: {ex.InnerException.Message}");
-                    Console.WriteLine();
-                    Console.WriteLine("가능한 해결 방법:");
-                    Console.WriteLine("1. NuGet 패키지 업데이트:");
-                    Console.WriteLine("   dotnet add package protobuf-net.Grpc --version 1.1.1");
-                    Console.WriteLine("2. IControllerService 인터페이스 확인");
-                    Console.WriteLine("3. 공유 프로젝트의 모델 클래스 [ProtoContract] 속성 확인");
-                    Console.WriteLine();
-                }
-                throw;
+                break;
             }
-
-            // 양방향 스트리밍 시작
-            _streamTask = Task.Run(async () =>
+            catch (Exception ex)
             {
-                try
+                // 서버가 꺼져있으면 await foreach 진입 시점(또는 도중)에 여기로 튀게 됨
+                Console.WriteLine($"⚠️ 연결 시도 실패 또는 끊김: {ex.Message}");
+            }
+            finally
+            {
+                // 루프를 빠져나왔다는 건 끊겼다는 뜻
+                if (IsConnected)
                 {
-                    Console.WriteLine("📡 gRPC 스트리밍 시작...");
-
-                    var commandStream = ReadCommands(_cancellationTokenSource.Token);
-
-                    // [중요] CancellationToken 버전 사용
-                    var stateStream = client.ControlStream(
-                        commandStream,
-                        _cancellationTokenSource.Token);
-
-                    // 상태 업데이트 수신
-                    await foreach (var state in stateStream.WithCancellation(_cancellationTokenSource.Token))
-                    {
-                        Console.WriteLine($"✅ 상태 수신: IsPlaying={state.IsPlaying}");
-                        _sink.OnState(state);
-                    }
-
-                    Console.WriteLine("⚠️ 서버 스트림 종료");
-                }
-                catch (OperationCanceledException)
-                {
-                    Console.WriteLine("ℹ️ 연결 정상 종료");
-                }
-                catch (Grpc.Core.RpcException ex)
-                {
-                    Console.WriteLine($"❌ gRPC 오류: {ex.StatusCode} - {ex.Message}");
-
-                    if (ex.StatusCode == Grpc.Core.StatusCode.Unavailable)
-                    {
-                        Console.WriteLine("💡 서버에 연결할 수 없습니다. 서버가 실행 중인지 확인하세요.");
-                    }
-                    else if (ex.StatusCode == Grpc.Core.StatusCode.Unimplemented)
-                    {
-                        Console.WriteLine("💡 서비스가 구현되지 않았습니다. 서버 설정을 확인하세요.");
-                    }
-
+                    Console.WriteLine("❌ 서버 연결 끊김 처리");
                     IsConnected = false;
                 }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"❌ gRPC 스트림 오류: {ex.GetType().Name}");
-                    Console.WriteLine($"   메시지: {ex.Message}");
+            }
 
-                    if (ex.InnerException != null)
-                    {
-                        Console.WriteLine($"   내부 예외: {ex.InnerException.GetType().Name}");
-                        Console.WriteLine($"   내부 메시지: {ex.InnerException.Message}");
-                    }
-
-                    IsConnected = false;
-                }
-            }, _cancellationTokenSource.Token);
-
-            // 연결 안정화 대기
-            await Task.Delay(500);
-            IsConnected = true;
-            Console.WriteLine("✅ 서버 연결 성공!");
-        }
-        catch (TypeInitializationException)
-        {
-            // 이미 위에서 처리했으므로 다시 throw
-            IsConnected = false;
-            throw;
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"❌ 연결 실패: {ex.GetType().Name}");
-            Console.WriteLine($"   메시지: {ex.Message}");
-            IsConnected = false;
-            throw;
+            if (!token.IsCancellationRequested)
+            {
+                Console.WriteLine("⏳ 3초 후 재접속 시도...");
+                await Task.Delay(3000, token);
+            }
         }
     }
 
-    /// <summary>
-    /// 명령 스트림 읽기
-    /// </summary>
     private async IAsyncEnumerable<ControlCommand> ReadCommands(
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var reader = _commandChannel.Reader;
-
-        Console.WriteLine("📤 명령 전송 루프 시작");
-
         while (await reader.WaitToReadAsync(cancellationToken))
         {
             while (reader.TryRead(out var command))
             {
-                Console.WriteLine($"📤 명령 전송: {command.CommandId} (IntValue={command.IntValue})");
                 yield return command;
             }
         }
-
-        Console.WriteLine("📤 명령 전송 루프 종료");
     }
 
     public void Dispose()
     {
-        Console.WriteLine("🔌 연결 종료 중...");
-
         _cancellationTokenSource?.Cancel();
-        _commandChannel.Writer.TryComplete();
+        _connectionLoopTask?.Wait(TimeSpan.FromSeconds(1));
 
-        _streamTask?.Wait(TimeSpan.FromSeconds(2));
         _channel?.Dispose();
         _cancellationTokenSource?.Dispose();
-
         IsConnected = false;
-        Console.WriteLine("✅ 연결 종료 완료");
     }
 }

@@ -139,13 +139,6 @@ public class VideoChannel : IDisposable
                     // (ImageFrame -> VideoFrame 변환이 필요하다면 여기서 수행)
                     while (!token.IsCancellationRequested)
                     {
-                        var isBufferedBool = await _sdiOutput.IsBufferedFrameFullAsync();
-                        if (isBufferedBool)
-                        {
-                            await Task.Delay(1, token);
-                            continue;
-                        };
-
                         bool success = await _sdiOutput.OutputFrameAsync(frame, token);
 
                         if (success)
