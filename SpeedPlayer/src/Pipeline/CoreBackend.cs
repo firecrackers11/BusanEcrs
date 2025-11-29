@@ -1,12 +1,16 @@
 using SpeedPlayer.Core.Models;
+using SpeedPlayer.Hardware.VideoSources.Files;
 using SpeedPlayer.Helper;
+using SpeedPlayer.Protos;
 using SpeedPlayer.Shared.Models;
 
 namespace SpeedPlayer.Pipeline;
 
 public sealed class CoreBackend : ICoreBackend
 {
-    private ILogger<CoreBackend> _logger;
+    private const double MaxSpeed = 16;
+
+    private readonly ILogger<CoreBackend> _logger;
     private readonly MultiChannelManager _channels;   // 기존 파일
     private readonly MultiPlayerController _player;   // 기존 파일(혹은 그 안의 기능)
 
@@ -22,7 +26,16 @@ public sealed class CoreBackend : ICoreBackend
         _player = player;
     }
 
-    public SystemState GetState() => _state;
+    public SystemState GetState()
+    {
+        _state.ElapsedTime = _player.ElapsedTime(SelectedChannelNumbers());
+        return _state;
+    }
+
+    public void RegisterChannel(ChannelStatus channel)
+    {
+        _state.Channels.Add(channel.ChannelNumber, channel);
+    }
 
     public ControlResult CanExecute(ControlCommand cmd, SystemState state)
     {
@@ -33,7 +46,7 @@ public sealed class CoreBackend : ICoreBackend
         return ControlResult.Ok();
     }
 
-    public void Execute(ControlCommand cmd)
+    public async Task Execute(ControlCommand cmd)
     {
         switch (cmd.CommandId)
         {
@@ -45,7 +58,8 @@ public sealed class CoreBackend : ICoreBackend
                     var channels = SelectedChannels().ToList();
                     var fileopen = channels.Select(x =>
                         (x.ChannelNumber,
-                            FileFinder.FindLatestFile("", DateTime.Now, round: 0, x.CameraName)));
+                            FileFinder.FindLatestFile(_logger, x.RecordedDirectory, DateTime.Now, round: 1, "CAM_1")));
+
                     _player.FileOpen(fileopen);
                     _player.Play(channels.Select(x => x.ChannelNumber));
 
@@ -54,30 +68,80 @@ public sealed class CoreBackend : ICoreBackend
                 }
                 else if (_state.CurrentMode == SystemMode.Playback)
                 {
-                    _player.Play(null);
+                    var channels = SelectedChannels().ToList();
+                    var selectedChannelNumbers = channels.Select(x => x.ChannelNumber).ToList();
+                    _player.SetSpeed(selectedChannelNumbers, 1);
+                    _player.Play(selectedChannelNumbers);
                 }
 
                 break;
             }
 
-            case ControlCommandId.Stop:
-                _player.Stop();
-                break;
-
-            case ControlCommandId.Record:
+            case ControlCommandId.Pause:
             {
                 var channels = SelectedChannels().ToList();
-                var fileopen = channels.Select(x =>
-                    (x.ChannelNumber,
-                        FileFinder.FindLatestFile("", DateTime.Now, round: 0, x.CameraName)));
-                _player.Record(fileopen);
+                _player.Pause(channels.Select(x => x.ChannelNumber));
                 break;
             }
 
-            case ControlCommandId.Jog:
+            case ControlCommandId.Stop:
+                _player.Stop();
+                _channels.SwitchAllToLive();
+                _state.CurrentMode = SystemMode.Live;
+                break;
+
+            case ControlCommandId.StepBackward:
             {
                 var channelIds = SelectedChannels().Select(x => x.ChannelNumber).ToList();
-                _player.Step(channelIds, cmd.IntValue);
+                _player.Step(channelIds, -1);
+                break;
+            }
+
+            case ControlCommandId.StepForward:
+            {
+                var channelIds = SelectedChannels().Select(x => x.ChannelNumber).ToList();
+                _player.Step(channelIds, 1);
+                break;
+            }
+
+            case ControlCommandId.Record:
+            {
+                _state.IsRecording = true;
+                await EncoderServiceImpl.BroadcastCommandAsync(
+                    new EncoderCommand
+                    {
+                        CommandType = EncoderCommand.Types.CommandType.StartRecording,
+                        Date = DateTime.Now.ToString("yyyy_MM_dd"),
+                        Round = 0,
+                    });
+
+                break;
+            }
+
+            case ControlCommandId.RecordStop:
+            {
+                _state.IsRecording = false;
+                await EncoderServiceImpl.BroadcastCommandAsync(
+                    new EncoderCommand
+                    {
+                        CommandType = EncoderCommand.Types.CommandType.StopRecording,
+                    });
+                break;
+            }
+
+            case ControlCommandId.FastForward:
+            {
+                var channelIds = SelectedChannelNumbers();
+                _player.SetSpeed(channelIds, MaxSpeed);
+                _player.Play(channelIds);
+                break;
+            }
+
+            case ControlCommandId.Rewind:
+            {
+                var channelIds = SelectedChannelNumbers();
+                _player.SetSpeed(channelIds, -MaxSpeed);
+                _player.Play(channelIds);
                 break;
             }
 
@@ -85,6 +149,16 @@ public sealed class CoreBackend : ICoreBackend
             {
                 var channelIds = SelectedChannels().Select(x => x.ChannelNumber).ToList();
                 _player.Seek(channelIds, cmd.IntValue);
+                break;
+            }
+
+            case ControlCommandId.SelectCamera:
+            {
+                var channel = _state.Channels.Values.FirstOrDefault(x => x.ChannelNumber == cmd.IntValue);
+                if (channel != null)
+                {
+                    channel.IsSelected = !channel.IsSelected;
+                }
                 break;
             }
         }
@@ -97,6 +171,14 @@ public sealed class CoreBackend : ICoreBackend
         return _state.Channels.Values
             .Where(x => x.IsSelected)
             .Select(x => x.Copy())
+            .ToList();
+    }
+
+    private IReadOnlyList<int> SelectedChannelNumbers()
+    {
+        return _state.Channels.Values
+            .Where(x => x.IsSelected)
+            .Select(x => x.ChannelNumber)
             .ToList();
     }
 }

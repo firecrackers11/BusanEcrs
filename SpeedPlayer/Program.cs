@@ -23,7 +23,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.WebHost.ConfigureKestrel(o =>
 {
-    o.ListenLocalhost(50051, p => p.Protocols = HttpProtocols.Http2); // gRPC
+    o.ListenAnyIP(50051, p => p.Protocols = HttpProtocols.Http2); // gRPC
     o.ListenLocalhost(5000,  p => p.Protocols = HttpProtocols.Http1); // 브라우저 테스트용
 });
 builder.Services.AddSystemd();
@@ -41,6 +41,7 @@ builder.Services.AddSingleton<ICoreBackend, CoreBackend>();
 builder.Services.AddSingleton<CommandDrivenCore>();
 builder.Services.AddSingleton<RemoteServiceImpl>();
 builder.Services.AddSingleton<ServerGuiAdapter>();
+builder.Services.AddSingleton<EncoderServiceImpl>();
 
 // Worker 서비스 등록
 builder.Services.AddHostedService<SystemBootstrapper>();
@@ -52,6 +53,8 @@ var app = builder.Build();
 app.Services.GetRequiredService<ServerGuiAdapter>();
 
 app.MapGrpcService<RemoteServiceImpl>();
+app.MapGrpcService<EncoderServiceImpl>();
+
 app.MapGet("/", () => "SpeedPlayer Host Ready");
 
 await app.RunAsync();

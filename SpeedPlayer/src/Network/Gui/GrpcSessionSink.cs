@@ -20,7 +20,7 @@ public sealed class GrpcSessionSink : IUiSink, IDisposable
         _channel = Channel.CreateUnbounded<AppStateSnapshot>(new UnboundedChannelOptions
         {
             SingleReader = true,
-            SingleWriter = true
+            SingleWriter = true,
         });
     }
 
@@ -28,7 +28,8 @@ public sealed class GrpcSessionSink : IUiSink, IDisposable
     public void OnState(AppStateSnapshot state)
     {
         // 채널에 집어넣음 (비동기적으로 처리되므로 Core를 블로킹하지 않음)
-        _channel.Writer.TryWrite(state);
+        while (!_channel.Writer.TryWrite(state))
+            _channel.Reader.TryRead(out _);
     }
 
     // [Core가 호출] 명령 결과 처리 (필요 시 구현)

@@ -11,6 +11,7 @@ using SpeedPlayer.Factory;
 using Microsoft.Extensions.Options;
 using SkiaSharp;
 using SpeedPlayer.Core.Configuration;
+using SpeedPlayer.Core.Models;
 
 namespace SpeedPlayer.Services;
 
@@ -84,6 +85,14 @@ public class SystemBootstrapper : IHostedService
             // 등록 및 배선
             _channelManager.RegisterChannel(channel);
             _playerController.RegisterPlayer(channel.FilePlayer);
+            _backend.RegisterChannel(
+                new ChannelStatus
+                {
+                    IsSelected = true,
+                    ChannelNumber = profile.ChannelNumber,
+                    CameraName = profile.CameraId,
+                    RecordedDirectory = profile.RecordedDirectory
+                });
 
             if (!string.IsNullOrEmpty(profile.NdiSourceName))
             {

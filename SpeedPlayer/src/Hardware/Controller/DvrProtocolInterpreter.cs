@@ -78,7 +78,7 @@ public class DvrProtocolInterpreter
             else if (io == InputConsts.CAM_FIX)
                 cmd = new ControlCommand(ControlCommandId.CameraFix);
             else
-                cmd = new ControlCommand(ControlCommandId.SelectCamera, intValue: io - InputConsts.CAM_START + 1);
+                cmd = new ControlCommand(ControlCommandId.SelectCamera, intValue: io - InputConsts.CAM_START);
         }
         // --- Player Select ---
         else if (io >= InputConsts.PLAYER_START && io < InputConsts.PLAYER_START + 7)

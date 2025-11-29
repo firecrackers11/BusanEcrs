@@ -11,7 +11,6 @@ namespace SpeedPlayer.Pipeline;
 public class MultiPlayerController
 {
     private readonly ILogger<MultiPlayerController> _logger;
-    // VideoChannel이 아닌 VideoFilePlayer만 직접 관리
     private readonly List<VideoFilePlayer> _players = new();
 
     public MultiPlayerController(ILogger<MultiPlayerController> logger)
@@ -22,7 +21,7 @@ public class MultiPlayerController
     // 플레이어 등록
     public void RegisterPlayer(VideoFilePlayer player)
     {
-        if (player != null && !_players.Contains(player))
+        if (!_players.Contains(player))
         {
             _players.Add(player);
         }
@@ -30,23 +29,29 @@ public class MultiPlayerController
 
     // --- Transport Controls ---
 
-    public void Record(IEnumerable<(int channelId, string filepath)>? channels)
+    public void Record(IEnumerable<(int channel, string filepath)>? channels)
     {
         _logger.LogInformation("Record All");
     }
 
-    public void FileOpen(IEnumerable<(int channelId, string filepath)>? channels)
+    public void FileOpen(IEnumerable<(int channel, string filepath)>? channels)
     {
+        _logger.LogInformation("<Start> File Open All");
 
-        foreach (var player in _players)
+        foreach (var channel in channels)
         {
             try
             {
-                var ch = channels.FirstOrDefault(x => x.channelId == player.PlayerId);
-                //string fullPath = Path.Combine(AppContext.BaseDirectory, ch.filepath);
-                string fullPath = Path.Combine(AppContext.BaseDirectory, "50.mp4");
-                player.LoadFile(fullPath);//ch.filepath);
-                _logger.LogInformation("File Open: {ChannelId}, {FilePath}", ch.channelId, fullPath);
+                string fullPath = channel.filepath;
+                var videoPlayer = GetPlayer(channel.channel);
+                if (videoPlayer == null)
+                {
+                    _logger.LogWarning("File Open Error: Player not found for ChannelId {ChannelId}", channel.channel);
+                    continue;
+                }
+
+                videoPlayer.LoadFile(fullPath);//ch.filepath);
+                _logger.LogInformation("File Open: {ChannelId}, {FilePath}", videoPlayer.PlayerId, fullPath);
             }
             catch (Exception e)
             {
@@ -55,47 +60,96 @@ public class MultiPlayerController
             }
         }
 
-        _logger.LogInformation("File Open All");
+        _logger.LogInformation("<End> File Open All");
     }
 
-    public void Play(IEnumerable<int>? channelIds)
+    public void Play(IEnumerable<int>? channels)
     {
         _logger.LogInformation("Play All");
-        foreach (var player in _players) player.Play();
+        ProcessPlayers(channels, "Play", player => player.Play());
     }
 
-    public void Pause(IEnumerable<int>? channelIds)
+    public void Pause(IEnumerable<int>? channels)
     {
         _logger.LogInformation("Pause All");
-        foreach (var player in _players) player.Pause();
+        ProcessPlayers(channels, "Pause", player => player.Pause());
     }
 
     public void Stop()
     {
         _logger.LogInformation("Stop All");
-        //foreach (var player in _players) player.Stop();
+        // 정지는 항상 모든 플레이어에 대해 수행
+        foreach (var player in _players) player.Stop();
     }
 
-    public void Step(IEnumerable<int> channelIds, long frames)
+    public void Step(IEnumerable<int>? channels, long frames)
     {
         // 로그는 한 번만 찍고 동작 수행
         _logger.LogInformation("Step All: {Frames}", frames);
-        foreach (var player in _players) player.Step(frames);
+        ProcessPlayers(channels, "Step", player => player.Step(frames));
     }
 
-    public void SetSpeed(IEnumerable<int> channelIds, double speed)
+    public void SetSpeed(IEnumerable<int>? channels, double speed)
     {
-        foreach (var player in _players) player.Speed = speed;
+        _logger.LogInformation("Set Speed All: {Speed}", speed);
+        ProcessPlayers(channels, "SetSpeed", player => player.Speed = speed);
     }
 
 
-    public void Seek(IEnumerable<int> channelIds, long timeMs)
+    public void Seek(IEnumerable<int>? channels, long timeMs)
     {
-        foreach (var player in _players) player.Seek(timeMs);
+        _logger.LogInformation("Seek All: {TimeMs}", timeMs);
+        ProcessPlayers(channels, "Seek", player => player.Seek(timeMs));
     }
 
-    public void SetZoom(IEnumerable<int> channelIds, int factor, int x, int y)
+    public void SetZoom(IEnumerable<int>? channels, int factor, int x, int y)
     {
-        //foreach (var player in _players) player.SetZoom(factor, x, y);
+        //foreach (var player in players) player.SetZoom(factor, x, y);
+    }
+
+    public long ElapsedTime(IEnumerable<int>? channels)
+    {
+        var players = ResolvePlayers(channels).ToList();
+
+        // 플레이어가 하나도 없으면 0
+        if (players is null) return 0;
+
+        // 첫 번째 플레이어, 혹은 선택된 플레이어의 프레임을 기준으로 삼음
+        // 필요하다면 _players.FirstOrDefault(p => p.PlayerId == _selectedChannelId) 로직 추가
+        var master = players.FirstOrDefault();
+        if (master is null) return 0;
+
+        // VideoFilePlayer에 CurrentFrameIndex 프로퍼티(public)가 필요함
+        // (VideoFilePlayer 수정 필요: _currentFrameIndex를 반환하는 프로퍼티 추가)
+        return master.ElapsedTime;
+    }
+
+    private VideoFilePlayer? GetPlayer(int channelId) => _players.FirstOrDefault(p => p.PlayerId == channelId);
+
+    private IEnumerable<VideoFilePlayer> ResolvePlayers(IEnumerable<int>? channelIds)
+    {
+        if (channelIds == null) return _players;
+
+        var idSet = channelIds as ISet<int> ?? new HashSet<int>(channelIds);
+        return _players.Where(p => idSet.Contains(p.PlayerId));
+    }
+
+    private void ProcessPlayers(IEnumerable<int>? channels, string actionName, Action<VideoFilePlayer> action)
+    {
+        var players = ResolvePlayers(channels).ToList();
+
+        _logger.LogInformation("{Action}: {Count} players", actionName, players.Count);
+
+        foreach (var player in players)
+        {
+            try
+            {
+                action(player);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "{Action} failed. PlayerId={PlayerId}", actionName, player.PlayerId);
+            }
+        }
     }
 }

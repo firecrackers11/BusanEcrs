@@ -233,6 +233,13 @@
                 </Template>
             </Setter>
         </Style>
+        <Style Selector="Button.play-control.btn-rec-stop ContentPresenter">
+            <Setter Property="Content">
+                <Template>
+                    <Ellipse Width="30" Height="30" Fill="Gray" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Template>
+            </Setter>
+        </Style>
 
         <Style Selector="Button.power-btn">
             <Setter Property="Width" Value="80"/>
@@ -331,12 +338,12 @@
                              <StackPanel Grid.Column="0" Orientation="Horizontal">
                                 <TextBlock Text="CAMERAS" Classes="label-text"/>
                                 <StackPanel Orientation="Horizontal">
-                                    <ToggleButton Content="1C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="1" IsChecked="{Binding IsCamera1Selected, Mode=OneWay}" />
-                                    <ToggleButton Content="2C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="2" IsChecked="{Binding IsCamera2Selected, Mode=OneWay}" />
-                                    <ToggleButton Content="3C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="3" IsChecked="{Binding IsCamera3Selected, Mode=OneWay}" />
-                                    <ToggleButton Content="4C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="4" IsChecked="{Binding IsCamera4Selected, Mode=OneWay}" />
-                                    <ToggleButton Content="5C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="5" IsChecked="{Binding IsCamera5Selected, Mode=OneWay}" />
-                                    <ToggleButton Content="6C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="6" IsChecked="{Binding IsCamera6Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="1C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="0" IsChecked="{Binding IsCamera1Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="2C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="1" IsChecked="{Binding IsCamera2Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="3C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="2" IsChecked="{Binding IsCamera3Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="4C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="3" IsChecked="{Binding IsCamera4Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="5C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="4" IsChecked="{Binding IsCamera5Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="6C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="5" IsChecked="{Binding IsCamera6Selected, Mode=OneWay}" />
                                     <Button Content="ALL" Classes="control-button" Width="50" Command="{Binding AllCameraCommand}" />
                                 </StackPanel>
                              </StackPanel>
@@ -399,7 +406,7 @@
                         </StackPanel>
                         
                         <Viewbox Grid.Row="3" Margin="0,20,0,20" HorizontalAlignment="Left">
-                            <TextBlock Text="{Binding FormattedTime, FallbackValue='00:00:00.00'}"
+                            <TextBlock Text="{Binding ElapsedTime, FallbackValue='00:00:00.00'}"
                                        FontSize="48"
                                        FontFamily="Courier New"
                                        FontWeight="Bold"
@@ -418,6 +425,7 @@
                                 <Button Classes="play-control btn-pause" Command="{Binding PauseCommand}" ToolTip.Tip="Pause" />
                                 <Border /> 
                                 <Button Classes="play-control btn-rec" Command="{Binding RecordCommand}" ToolTip.Tip="Record"/>
+                                <Button Classes="play-control btn-rec-stop" Command="{Binding RecordCommandStop}" ToolTip.Tip="Record Stop"/>
                             </UniformGrid>
                         </Viewbox>
                         

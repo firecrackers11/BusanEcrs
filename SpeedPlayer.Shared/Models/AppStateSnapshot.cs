@@ -20,7 +20,7 @@ public class AppStateSnapshot
     public bool IsPaused { get; set; }
 
     [ProtoMember(4)]
-    public long CurrentTime { get; set; }
+    public long ElapsedTime { get; set; }
 
     [ProtoMember(5)]
     public long TotalTime { get; set; }

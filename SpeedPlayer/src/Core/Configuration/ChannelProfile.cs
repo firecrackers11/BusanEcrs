@@ -8,7 +8,9 @@ public sealed class ChannelProfile
     public required string OutputDeviceName { get; init; }
     public int OutputDeviceIndex { get; init; } = 0;
     public double FrameRate { get; init; } = 50;
+    public int ChannelNumber { get; init; } = 0;
     public string CameraId { get; init; } = string.Empty;
     public string NdiExtraIps { get; init; }
     public string NdiSourceName { get; init; } = string.Empty;
+    public string RecordedDirectory { get; init; } = string.Empty;
 }

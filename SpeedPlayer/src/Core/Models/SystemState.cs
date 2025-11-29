@@ -16,7 +16,7 @@ public class SystemState
 
     public bool IsPlaying { get; set; }
     public bool IsPaused { get; set; }
-    public long CurrentTime { get; set; }
+    public long ElapsedTime { get; set; }
     public long TotalTime { get; set; }
     public int SelectedRound { get; set; }
     public int SelectedLap { get; set; }
@@ -41,7 +41,7 @@ public class SystemState
             IsRecording = this.IsRecording,
             IsPlaying = this.IsPlaying,
             IsPaused = this.IsPaused,
-            CurrentTime = this.CurrentTime,
+            ElapsedTime = this.ElapsedTime,
             TotalTime = this.TotalTime,
             // ★ 복잡한 로직 처리 (Dictionary -> Int Bitmask)
             // Channels 딕셔너리를 뒤져서 비트마스크를 즉석에서 계산합니다.
@@ -58,7 +58,7 @@ public class SystemState
             if (kvp.Value.IsSelected)
             {
                 // 예: 채널 1 -> 0번 비트 (1 << 0)
-                int shift = kvp.Key - 1;
+                int shift = kvp.Key;
                 if (shift >= 0) mask |= (1 << shift);
             }
         }

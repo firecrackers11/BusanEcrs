@@ -29,7 +29,7 @@ public class MainWindowViewModel : ViewModelBase
     private bool _isRecording;
     private bool _isPlaying;
     private bool _isPaused;
-    private string _formattedTime = "00:00:00:00";
+    private string _elapsedTime = "00:00:00:00";
     private long _currentFrame;
     private long _startFrame;
     private long _endFrame = 100000;
@@ -152,10 +152,12 @@ public class MainWindowViewModel : ViewModelBase
             _inputAdapter.Send(ControlCommandId.StepBackward), outputScheduler: RxApp.MainThreadScheduler);
         RecordCommand = ReactiveCommand.Create(() =>
         {
-            if (IsRecording)
-                _inputAdapter.Send(ControlCommandId.RecordStop);
-            else
-                _inputAdapter.Send(ControlCommandId.Record);
+            _inputAdapter.Send(ControlCommandId.Record);
+        }, outputScheduler: RxApp.MainThreadScheduler);
+
+        RecordCommandStop = ReactiveCommand.Create(() =>
+        {
+            _inputAdapter.Send(ControlCommandId.RecordStop);
         }, outputScheduler: RxApp.MainThreadScheduler);
 
         // Mark Commands
@@ -296,10 +298,10 @@ public class MainWindowViewModel : ViewModelBase
         set => this.RaiseAndSetIfChanged(ref _isPaused, value);
     }
 
-    public string FormattedTime
+    public string ElapsedTime
     {
-        get => _formattedTime;
-        set => this.RaiseAndSetIfChanged(ref _formattedTime, value);
+        get => _elapsedTime;
+        set => this.RaiseAndSetIfChanged(ref _elapsedTime, value);
     }
 
     public long CurrentFrame
@@ -364,6 +366,7 @@ public class MainWindowViewModel : ViewModelBase
     public ReactiveCommand<Unit, Unit> StepForwardCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> StepBackwardCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> RecordCommand { get; private set; } = null!;
+    public ReactiveCommand<Unit, Unit> RecordCommandStop { get; private set; } = null!;
 
     public ReactiveCommand<Unit, Unit> MarkInCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> MarkOutCommand { get; private set; } = null!;
@@ -418,6 +421,7 @@ public class MainWindowViewModel : ViewModelBase
             IsRecording = state.IsRecording;
             IsPlaying = state.IsPlaying;
             IsPaused = state.IsPaused;
+            ElapsedTime = FormatTimecode(state.ElapsedTime);
         }
     }
 
@@ -445,5 +449,18 @@ public class MainWindowViewModel : ViewModelBase
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() => StatusMessage = "");
         });
+    }
+
+    private string FormatTimecode(long ms)
+    {
+        if (ms < 0) ms = 0;
+        var ts = TimeSpan.FromMilliseconds(ms);
+
+        // 00:00.00 (mm:ss.ff)
+        int mm = (int)ts.TotalMinutes;
+        int ss = ts.Seconds;
+        int ff = ts.Milliseconds / 10; // 1/100초
+
+        return $"{mm:00}:{ss:00}.{ff:00}";
     }
 }

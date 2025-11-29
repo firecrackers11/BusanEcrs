@@ -11,5 +11,6 @@ public interface ICoreBackend
 {
     SystemState GetState(); // replace with SystemState for strong typing
     ControlResult CanExecute(ControlCommand cmd, SystemState state);
-    void Execute(ControlCommand cmd);
+    Task Execute(ControlCommand cmd);
+    void RegisterChannel(ChannelStatus channel);
 }

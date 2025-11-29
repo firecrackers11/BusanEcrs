@@ -44,7 +44,9 @@ public class ChannelStatus
     /// <summary>채널 이름</summary>
     public string ChannelName { get; set; } = string.Empty;
     public string CameraName { get; set; } = string.Empty;
-    
+
+    public string RecordedDirectory { get; set; } = string.Empty;
+
     /// <summary>NDI 수신 활성화 여부</summary>
     public bool IsNdiActive { get; set; }
     
@@ -55,7 +57,7 @@ public class ChannelStatus
 
     /// <summary>현재 재생 상태</summary>
     public PlaybackState State { get; set; } = PlaybackState.Stopped;
-    
+
     /// <summary>선택된 채널 여부 (사용자 컨트롤 대상)</summary>
     public bool IsSelected { get; set; }
     
@@ -72,6 +74,7 @@ public class ChannelStatus
         ChannelNumber = other.ChannelNumber;
         ChannelName = other.ChannelName;
         CameraName = other.CameraName;
+        RecordedDirectory = other.RecordedDirectory;
         IsNdiActive = other.IsNdiActive;
         IsFileAccessible = other.IsFileAccessible;
         FrameRate = other.FrameRate;

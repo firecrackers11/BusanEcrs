@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Channels;
@@ -13,14 +14,24 @@ namespace SpeedPlayerGui.Services;
 
 public sealed class ControllerClient : IDisposable
 {
+    private static int _http2SwitchOnce;
+
     private readonly string _serverAddress;
     private readonly GuiSink _sink;
-    private readonly Channel<ControlCommand> _commandChannel;
-    private GrpcChannel? _channel;
-    private CancellationTokenSource? _cancellationTokenSource;
-    private Task? _connectionLoopTask; // 루프 태스크
 
-    // [추가] 연결 상태 변경 알림 이벤트
+    // 연결 안돼도 명령을 쌓아두기 (재연결되면 먼저 쭉 전송됨)
+    private readonly Channel<ControlCommand> _commandChannel =
+        Channel.CreateBounded<ControlCommand>(new BoundedChannelOptions(512)
+        {
+            SingleReader = true,
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.DropOldest
+        });
+
+    private GrpcChannel? _channel;
+    private CancellationTokenSource? _cts;
+    private Task? _loopTask;
+
     public event Action<bool>? ConnectionStatusChanged;
 
     private bool _isConnected;
@@ -29,11 +40,9 @@ public sealed class ControllerClient : IDisposable
         get => _isConnected;
         private set
         {
-            if (_isConnected != value)
-            {
-                _isConnected = value;
-                ConnectionStatusChanged?.Invoke(_isConnected);
-            }
+            if (_isConnected == value) return;
+            _isConnected = value;
+            ConnectionStatusChanged?.Invoke(value);
         }
     }
 
@@ -41,116 +50,115 @@ public sealed class ControllerClient : IDisposable
     {
         _serverAddress = serverAddress;
         _sink = sink;
-        _commandChannel = Channel.CreateUnbounded<ControlCommand>();
+
+        // h2c(http://) 쓰는 경우 필요
+        if (Interlocked.Exchange(ref _http2SwitchOnce, 1) == 0)
+            AppContext.SetSwitch("System.Net.Http.SocketsHttpHandler.Http2UnencryptedSupport", true);
     }
 
+    // ✅ 연결 여부와 무관하게 무조건 큐에 쌓기 (버리면 100% 다시 터집니다)
     public void SendCommand(ControlCommand command)
-    {
-        if (!IsConnected) return;
-        _commandChannel.Writer.TryWrite(command);
-    }
+        => _commandChannel.Writer.TryWrite(command);
 
-    // [수정] 연결 루프 시작 메서드
     public void StartConnectionLoop()
     {
-        if (_connectionLoopTask != null) return; // 이미 실행 중
-
-        _cancellationTokenSource = new CancellationTokenSource();
-
-        // 백그라운드에서 계속 연결을 시도하는 루프 실행
-        _connectionLoopTask = Task.Run(() => ConnectionLoop(_cancellationTokenSource.Token));
+        if (_loopTask != null) return;
+        _cts = new CancellationTokenSource();
+        _loopTask = Task.Run(() => ConnectionLoop(_cts.Token));
     }
 
-    // [추가] 재접속 로직이 포함된 무한 루프
     private async Task ConnectionLoop(CancellationToken token)
     {
-        Console.WriteLine("🔄 연결 관리 루프 시작");
+        var backoffMs = 200;
 
         while (!token.IsCancellationRequested)
         {
             try
             {
-                // 채널이 닫혀있으면 다시 생성
-                if (_channel == null || _channel.State == Grpc.Core.ConnectivityState.Shutdown)
-                {
-                    _channel = GrpcChannel.ForAddress(_serverAddress, new GrpcChannelOptions
-                    {
-                        MaxReceiveMessageSize = 10 * 1024 * 1024,
-                        MaxSendMessageSize = 10 * 1024 * 1024,
-                        ThrowOperationCanceledOnCancellation = true
-                    });
-                }
+                _channel ??= CreateChannel(_serverAddress);
 
-                Console.WriteLine($"🔗 서버 연결 시도: {_serverAddress}");
+                // “서버 살아있나”를 먼저 확인 (여기가 성공하면 IsConnected=true)
+                await _channel.ConnectAsync(token).ConfigureAwait(false);
+
+                IsConnected = true;
+                backoffMs = 200;
+
                 var client = _channel.CreateGrpcService<IControllerService>();
+                var callToken = token;
 
-                // 1. 스트림 객체 생성 (여기서는 아직 통신 안 함!)
-                var commandStream = ReadCommands(token);
-                var stateStream = client.ControlStream(commandStream, token);
+                // 듀플렉스 스트림 시작
+                var stateStream = client.ControlStream(ReadCommands(callToken), callToken);
 
-                // [수정 전] 여기서 IsConnected = true를 했기 때문에 서버가 꺼져 있어도 통과했음
-                // Console.WriteLine("✅ 서버 스트림 연결 성공!");
-
-                // 2. 실제 데이터 수신 대기 (여기서 실제 접속 시도 발생)
-                await foreach (var state in stateStream.WithCancellation(token))
+                await foreach (var state in stateStream.WithCancellation(callToken).ConfigureAwait(false))
                 {
-                    // [수정 후] 첫 데이터를 무사히 받아야 진짜 연결된 것임
-                    if (!IsConnected)
-                    {
-                        Console.WriteLine("✅ 서버 스트림 데이터 수신 시작 (진짜 연결됨!)");
-                        IsConnected = true;
-                    }
-
                     _sink.OnState(state);
                 }
+
+                // 정상 종료(희박하지만) -> 연결 끊긴 것으로 처리
+                throw new Exception("State stream completed");
             }
             catch (OperationCanceledException)
             {
                 break;
             }
-            catch (Exception ex)
+            catch
             {
-                // 서버가 꺼져있으면 await foreach 진입 시점(또는 도중)에 여기로 튀게 됨
-                Console.WriteLine($"⚠️ 연결 시도 실패 또는 끊김: {ex.Message}");
-            }
-            finally
-            {
-                // 루프를 빠져나왔다는 건 끊겼다는 뜻
-                if (IsConnected)
-                {
-                    Console.WriteLine("❌ 서버 연결 끊김 처리");
-                    IsConnected = false;
-                }
-            }
+                IsConnected = false;
 
-            if (!token.IsCancellationRequested)
-            {
-                Console.WriteLine("⏳ 3초 후 재접속 시도...");
-                await Task.Delay(3000, token);
+                // 채널을 새로 만들어야 “호스트 재시작” 케이스가 더 안정적입니다.
+                try { _channel?.Dispose(); } catch { /* ignore */ }
+                _channel = null;
+
+                // 재시도 backoff (최대 3초)
+                var delay = Math.Min(backoffMs, 200);
+                backoffMs = Math.Min(backoffMs * 2, 200);
+
+                await Task.Delay(delay, token).ConfigureAwait(false);
             }
         }
+
+        IsConnected = false;
     }
 
-    private async IAsyncEnumerable<ControlCommand> ReadCommands(
-        [EnumeratorCancellation] CancellationToken cancellationToken)
+    private static GrpcChannel CreateChannel(string address)
     {
-        var reader = _commandChannel.Reader;
-        while (await reader.WaitToReadAsync(cancellationToken))
+        var handler = new SocketsHttpHandler
         {
-            while (reader.TryRead(out var command))
-            {
-                yield return command;
-            }
+            EnableMultipleHttp2Connections = true,
+
+            // 끊김 감지/재연결 체감 개선
+            KeepAlivePingDelay = TimeSpan.FromSeconds(5),
+            KeepAlivePingTimeout = TimeSpan.FromSeconds(5),
+            PooledConnectionIdleTimeout = TimeSpan.FromMinutes(2),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+        };
+
+        return GrpcChannel.ForAddress(address, new GrpcChannelOptions
+        {
+            HttpHandler = handler,
+            MaxReceiveMessageSize = 10 * 1024 * 1024,
+            MaxSendMessageSize = 10 * 1024 * 1024,
+            ThrowOperationCanceledOnCancellation = true
+        });
+    }
+
+    private async IAsyncEnumerable<ControlCommand> ReadCommands([EnumeratorCancellation] CancellationToken ct)
+    {
+        while (await _commandChannel.Reader.WaitToReadAsync(ct).ConfigureAwait(false))
+        {
+            while (_commandChannel.Reader.TryRead(out var cmd))
+                yield return cmd;
         }
     }
 
     public void Dispose()
     {
-        _cancellationTokenSource?.Cancel();
-        _connectionLoopTask?.Wait(TimeSpan.FromSeconds(1));
+        try { _cts?.Cancel(); } catch { }
+        try { _loopTask?.Wait(TimeSpan.FromSeconds(1)); } catch { }
 
-        _channel?.Dispose();
-        _cancellationTokenSource?.Dispose();
+        try { _channel?.Dispose(); } catch { }
+        _cts?.Dispose();
+
         IsConnected = false;
     }
 }

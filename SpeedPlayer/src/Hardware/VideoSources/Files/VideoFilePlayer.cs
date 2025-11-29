@@ -19,12 +19,29 @@ public class VideoFilePlayer : IVideoSource, IDisposable
     public bool IsPlaying { get; private set; } = false;
     public PlaybackDirection Direction { get; set; } = PlaybackDirection.Forward;
 
+    public long ElapsedTime
+    {
+        get
+        {
+            var fps = FrameRate;
+            if (fps <= 0.0) return 0;
+
+            // frame -> seconds -> milliseconds
+            var ms = (_currentFrameIndex / fps) * 1000.0;
+
+            // 소수점 반올림(원하면 Floor로 바꿔도 됩니다)
+            return (long)Math.Round(ms, MidpointRounding.AwayFromZero);
+        }
+    }
+
     private double _speed = 1.0;
     public double Speed
     {
         get => _speed;
-        set => _speed = Math.Clamp(value, 0.1, 16.0);
+        set => _speed = Math.Clamp(value, -16.0, 16.0);
     }
+
+    private double FrameRate => _decoder?.FrameRate ?? 0.0;
 
     // --- 프레임 위치 ---
     private double _currentFrameIndex = 0.0; // 소수점 단위의 정밀 위치

@@ -10,9 +10,13 @@ public static class FileFinder
     /// <param name="round">라운드 번호 (예: 1 -> "01")</param>
     /// <param name="camName">카메라 이름 (예: "CAM1")</param>
     /// <returns>파일 전체 경로 (없으면 null)</returns>
-    public static string? FindLatestFile(string rootPath, DateTime date, int round, string camName)
+    public static string? FindLatestFile(ILogger logger, string rootPath, DateTime date, int round, string camName)
     {
-        if (!Directory.Exists(rootPath)) return null;
+        if (!Directory.Exists(rootPath))
+        {
+            logger.LogDebug($"Directory not found: {rootPath}");
+            return null;
+        }
 
         // 1. 기본 검색 패턴 생성
         // 예: "2023_11_26_01_CAM1"
@@ -25,7 +29,11 @@ public static class FileFinder
         string searchPattern = $"{prefix}_*.mp4";
         var files = Directory.GetFiles(rootPath, searchPattern);
 
-        if (files.Length == 0) return null;
+        if (files.Length == 0)
+        {
+            logger.LogDebug($"No files found with pattern: {searchPattern} in {rootPath}");
+            return null;
+        }
 
         // 3. 파일명에서 suffix_index 파싱 후 최대값 찾기
         var latestFile = files
