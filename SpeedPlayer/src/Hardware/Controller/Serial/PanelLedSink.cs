@@ -15,7 +15,7 @@ public sealed class PanelLedSink : IUiSink
         _stateToLed = stateToLed;
     }
 
-    public void OnState(object state)
+    public void OnState(AppStateSnapshot state)
     {
         byte led = _stateToLed(state);
         _link.SendPayload(led);

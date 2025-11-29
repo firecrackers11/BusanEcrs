@@ -10,6 +10,6 @@ namespace SpeedPlayer.Pipeline;
 public interface ICoreBackend
 {
     SystemState GetState(); // replace with SystemState for strong typing
-    ControlResult CanExecute(ControlCommand cmd, object state);
+    ControlResult CanExecute(ControlCommand cmd, SystemState state);
     void Execute(ControlCommand cmd);
 }

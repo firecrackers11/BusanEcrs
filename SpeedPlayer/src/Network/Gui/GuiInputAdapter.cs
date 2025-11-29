@@ -36,7 +36,7 @@ public class ServerGuiAdapter : IDisposable
     {
         // GUI/클라이언트에서 이미 해석된 명령이 넘어오므로 바로 Enqueue
         _logger.LogInformation($"GUI Command Received: {cmd}");
-        //_core.Enqueue(cmd with { SenderId = "Gui-Remote" });
+        _core.Enqueue(cmd with { SenderId = "Gui-Remote" });
     }
 
     // --- 출력 처리 로직 ---

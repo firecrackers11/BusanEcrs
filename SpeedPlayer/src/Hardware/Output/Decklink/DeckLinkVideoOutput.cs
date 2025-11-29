@@ -69,13 +69,19 @@ public class DeckLinkVideoOutput : IVideoOutput
         }
     }
 
-// [추가] 현재 버퍼링된(스케줄된) 프레임 수를 확인하는 메서드 (외부 공개)
+    // [추가] 현재 버퍼링된(스케줄된) 프레임 수를 확인하는 메서드 (외부 공개)
     public async Task<uint> GetBufferedFrameCountAsync()
     {
         // 기존의 private 메서드를 public으로 변경하거나 래핑
         var result = DeckLinkNative.DeckLink_GetBufferedVideoFrameCount(
             _outputHandle, out var count);
         return result == DeckLinkNative.DeckLinkResult.Ok ? count : 0;
+    }
+
+    public async Task<bool> IsBufferedFrameFullAsync()
+    {
+        var bufferedCount = await GetBufferedFrameCountAsync();
+        return bufferedCount >= _config.MaxBufferedFrames;
     }
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)

@@ -12,7 +12,8 @@ using SpeedPlayer.Shared.Services;
 namespace SpeedPlayerGui.Services;
 
 /// <summary>
-/// gRPC 컨트롤러 클라이언트 (Proto 파일 없이 C# 코드만 사용)
+/// gRPC 컨트롤러 클라이언트 - CancellationToken 버전
+/// (DefaultProxyCache 초기화 오류 해결)
 /// </summary>
 public sealed class ControllerClient : IDisposable
 {
@@ -33,7 +34,7 @@ public sealed class ControllerClient : IDisposable
     }
 
     /// <summary>
-    /// 명령 전송 (외부에서 호출)
+    /// 명령 전송
     /// </summary>
     public void SendCommand(ControlCommand command)
     {
@@ -68,8 +69,35 @@ public sealed class ControllerClient : IDisposable
 
             _cancellationTokenSource = new CancellationTokenSource();
 
-            // protobuf-net.Grpc: C# 인터페이스로 클라이언트 생성
-            var client = _channel.CreateGrpcService<IControllerService>();
+            // [중요] protobuf-net.Grpc 클라이언트 생성
+            // 여기서 TypeInitializationException이 발생할 수 있음
+            Console.WriteLine("📡 gRPC 서비스 클라이언트 생성 중...");
+
+            IControllerService client;
+            try
+            {
+                client = _channel.CreateGrpcService<IControllerService>();
+                Console.WriteLine("✅ gRPC 서비스 클라이언트 생성 완료!");
+            }
+            catch (TypeInitializationException ex)
+            {
+                Console.WriteLine("❌❌❌ protobuf-net.Grpc 초기화 실패! ❌❌❌");
+                Console.WriteLine($"실패한 타입: {ex.TypeName}");
+
+                if (ex.InnerException != null)
+                {
+                    Console.WriteLine($"내부 예외 타입: {ex.InnerException.GetType().Name}");
+                    Console.WriteLine($"내부 예외 메시지: {ex.InnerException.Message}");
+                    Console.WriteLine();
+                    Console.WriteLine("가능한 해결 방법:");
+                    Console.WriteLine("1. NuGet 패키지 업데이트:");
+                    Console.WriteLine("   dotnet add package protobuf-net.Grpc --version 1.1.1");
+                    Console.WriteLine("2. IControllerService 인터페이스 확인");
+                    Console.WriteLine("3. 공유 프로젝트의 모델 클래스 [ProtoContract] 속성 확인");
+                    Console.WriteLine();
+                }
+                throw;
+            }
 
             // 양방향 스트리밍 시작
             _streamTask = Task.Run(async () =>
@@ -79,7 +107,11 @@ public sealed class ControllerClient : IDisposable
                     Console.WriteLine("📡 gRPC 스트리밍 시작...");
 
                     var commandStream = ReadCommands(_cancellationTokenSource.Token);
-                    var stateStream = client.ControlStream(commandStream);
+
+                    // [중요] CancellationToken 버전 사용
+                    var stateStream = client.ControlStream(
+                        commandStream,
+                        _cancellationTokenSource.Token);
 
                     // 상태 업데이트 수신
                     await foreach (var state in stateStream.WithCancellation(_cancellationTokenSource.Token))
@@ -97,12 +129,29 @@ public sealed class ControllerClient : IDisposable
                 catch (Grpc.Core.RpcException ex)
                 {
                     Console.WriteLine($"❌ gRPC 오류: {ex.StatusCode} - {ex.Message}");
+
+                    if (ex.StatusCode == Grpc.Core.StatusCode.Unavailable)
+                    {
+                        Console.WriteLine("💡 서버에 연결할 수 없습니다. 서버가 실행 중인지 확인하세요.");
+                    }
+                    else if (ex.StatusCode == Grpc.Core.StatusCode.Unimplemented)
+                    {
+                        Console.WriteLine("💡 서비스가 구현되지 않았습니다. 서버 설정을 확인하세요.");
+                    }
+
                     IsConnected = false;
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"❌ gRPC 스트림 오류: {ex.GetType().Name} - {ex.Message}");
-                    Console.WriteLine($"Stack: {ex.StackTrace}");
+                    Console.WriteLine($"❌ gRPC 스트림 오류: {ex.GetType().Name}");
+                    Console.WriteLine($"   메시지: {ex.Message}");
+
+                    if (ex.InnerException != null)
+                    {
+                        Console.WriteLine($"   내부 예외: {ex.InnerException.GetType().Name}");
+                        Console.WriteLine($"   내부 메시지: {ex.InnerException.Message}");
+                    }
+
                     IsConnected = false;
                 }
             }, _cancellationTokenSource.Token);
@@ -112,16 +161,23 @@ public sealed class ControllerClient : IDisposable
             IsConnected = true;
             Console.WriteLine("✅ 서버 연결 성공!");
         }
+        catch (TypeInitializationException)
+        {
+            // 이미 위에서 처리했으므로 다시 throw
+            IsConnected = false;
+            throw;
+        }
         catch (Exception ex)
         {
-            Console.WriteLine($"❌ 연결 실패: {ex.Message}");
+            Console.WriteLine($"❌ 연결 실패: {ex.GetType().Name}");
+            Console.WriteLine($"   메시지: {ex.Message}");
             IsConnected = false;
             throw;
         }
     }
 
     /// <summary>
-    /// 명령 스트림 읽기 (내부 채널에서)
+    /// 명령 스트림 읽기
     /// </summary>
     private async IAsyncEnumerable<ControlCommand> ReadCommands(
         [EnumeratorCancellation] CancellationToken cancellationToken)

@@ -25,14 +25,10 @@ public sealed class GrpcSessionSink : IUiSink, IDisposable
     }
 
     // [Core가 호출] "자, 상태 변했으니 받아라" (Push)
-    public void OnState(object state)
+    public void OnState(AppStateSnapshot state)
     {
-        // Core의 state(object)를 통신용 메시지(AppStateSnapshot)로 변환
-        if (state is AppStateSnapshot snapshot)
-        {
-            // 채널에 집어넣음 (비동기적으로 처리되므로 Core를 블로킹하지 않음)
-            _channel.Writer.TryWrite(snapshot);
-        }
+        // 채널에 집어넣음 (비동기적으로 처리되므로 Core를 블로킹하지 않음)
+        _channel.Writer.TryWrite(state);
     }
 
     // [Core가 호출] 명령 결과 처리 (필요 시 구현)

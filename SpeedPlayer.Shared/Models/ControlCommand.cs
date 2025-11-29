@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.Serialization;
+using ProtoBuf;
 
 namespace SpeedPlayer.Shared.Models;
 
@@ -7,21 +8,27 @@ namespace SpeedPlayer.Shared.Models;
 /// 컨트롤 명령 (GUI/Panel -> Host)
 /// </summary>
 [DataContract]
-public record struct ControlCommand
+[ProtoContract]
+public record class ControlCommand
 {
     [DataMember(Order = 1)]
+    [ProtoMember(1)]
     public ControlCommandId CommandId { get; init; }
 
     [DataMember(Order = 2)]
+    [ProtoMember(2)]
     public int IntValue { get; init; }
 
     [DataMember(Order = 3)]
+    [ProtoMember(3)]
     public double DoubleValue { get; init; }
 
     [DataMember(Order = 4)]
+    [ProtoMember(4)]
     public string SenderId { get; init; } = "";
 
     [DataMember(Order = 5)]
+    [ProtoMember(5)]
     public long Timestamp { get; init; }
 
     public ControlCommand() { }

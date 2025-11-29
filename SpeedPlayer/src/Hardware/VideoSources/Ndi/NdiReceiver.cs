@@ -24,6 +24,8 @@ public class NdiReceiver : IVideoSource, IDisposable
     private readonly int _maxBufferSize = 5;
     private readonly object _lock = new object();
 
+    public int ChannelId { get; set; }
+
     // NDI 연결 상태
     public bool IsConnected => _receiverHandle != IntPtr.Zero;
     public string ConnectedSourceName { get; private set; } = string.Empty;

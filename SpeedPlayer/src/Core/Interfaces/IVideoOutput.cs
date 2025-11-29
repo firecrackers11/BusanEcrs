@@ -12,4 +12,5 @@ public interface IVideoOutput : IDisposable
     void StartPlayback();
     Task StopAsync(CancellationToken cancellationToken = default);
     Task<uint> GetBufferedFrameCountAsync();
+    Task<bool> IsBufferedFrameFullAsync();
 }

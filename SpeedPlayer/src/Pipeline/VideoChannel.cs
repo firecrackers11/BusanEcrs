@@ -33,7 +33,7 @@ public class VideoChannel : IDisposable
     private CancellationTokenSource? _cts;
 
     // --- 상태 ---
-    private ChannelSourceType _currentSourceType = ChannelSourceType.File;
+    private ChannelSourceType _currentSourceType = ChannelSourceType.Live;
     private IVideoSource _activeSource;
 
     public VideoChannel(ILogger<VideoChannel> logger,
@@ -47,6 +47,9 @@ public class VideoChannel : IDisposable
         LiveSource = ndi;
         _sdiOutput = sdiOutput;
 
+        FilePlayer.PlayerId = id;
+        LiveSource.ChannelId = id;
+
         // 기본 소스 설정
         _activeSource = LiveSource;
 
@@ -55,12 +58,12 @@ public class VideoChannel : IDisposable
 
     public void StartOutput()
     {
-        string baseDir = AppContext.BaseDirectory;
-        string fullPath = Path.Combine(baseDir, "50.mp4");
-        FilePlayer.LoadFile(fullPath); // 테스트용 파일 로드
-        FilePlayer.Play();
-        _activeSource = FilePlayer;
-        //_activeSource = LiveSource;
+        // string baseDir = AppContext.BaseDirectory;
+        // string fullPath = Path.Combine(baseDir, "50.mp4");
+        // FilePlayer.LoadFile(fullPath); // 테스트용 파일 로드
+        // FilePlayer.Play();
+        //_activeSource = FilePlayer;
+        _activeSource = LiveSource;
         _outputTask = Task.Run(() => PlayoutLoopAsync(_cts.Token));
 
         _sdiOutput.InitializeAsync();
@@ -130,21 +133,38 @@ public class VideoChannel : IDisposable
 
             if (frame != null)
             {
-                // 2. 덱링크로 전송 시도
-                // (ImageFrame -> VideoFrame 변환이 필요하다면 여기서 수행)
-                while (true)
+                try
                 {
-                    bool success = await _sdiOutput.OutputFrameAsync(frame, token);
-
-                    if (success)
+                    // 2. 덱링크로 전송 시도
+                    // (ImageFrame -> VideoFrame 변환이 필요하다면 여기서 수행)
+                    while (!token.IsCancellationRequested)
                     {
-                        break;
+                        var isBufferedBool = await _sdiOutput.IsBufferedFrameFullAsync();
+                        if (isBufferedBool)
+                        {
+                            await Task.Delay(1, token);
+                            continue;
+                        };
+
+                        bool success = await _sdiOutput.OutputFrameAsync(frame, token);
+
+                        if (success)
+                        {
+                            await Task.Delay(1, token);
+                            break;
+                        }
+
+                        await Task.Delay(1, token);
                     }
-                    await Task.Delay(1, token);
                 }
-
-                await Task.Delay(1, token);
-
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "프레임 출력 중 오류 발생");
+                }
+                finally
+                {
+                    _activeSource.ReturnFrame(frame);
+                }
             }
             else
             {

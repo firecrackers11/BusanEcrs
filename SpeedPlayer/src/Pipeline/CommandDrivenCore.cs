@@ -30,7 +30,7 @@ public sealed class CommandDrivenCore : IAsyncDisposable
     public void RegisterSink(IUiSink sink)
     {
         lock (_gate) _sinks.Add(sink);
-        sink.OnState(_backend.GetState()); // initial sync
+        sink.OnState(_backend.GetState().ToSnapshot()); // initial sync
     }
 
     public void Start()
@@ -58,13 +58,13 @@ public sealed class CommandDrivenCore : IAsyncDisposable
                 _backend.Execute(cmd);
 
                 var newState = _backend.GetState();
-                PublishState(newState);
+                PublishState(newState.ToSnapshot());
                 PublishResult(cmd, ControlResult.Ok());
             }
         }
     }
 
-    private void PublishState(object state)
+    private void PublishState(AppStateSnapshot state)
     {
         List<IUiSink> sinks;
         lock (_gate) sinks = _sinks.ToList();

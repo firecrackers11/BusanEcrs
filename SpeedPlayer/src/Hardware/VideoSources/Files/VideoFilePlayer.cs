@@ -12,6 +12,8 @@ public class VideoFilePlayer : IVideoSource, IDisposable
     private readonly ILogger<VideoFilePlayer> _logger;
     private readonly object _lock = new object();
 
+    public int PlayerId { get; set; } = 0;
+
     // --- 상태 관리 ---
     public bool IsLoaded { get; private set; } = false;
     public bool IsPlaying { get; private set; } = false;
@@ -87,7 +89,7 @@ public class VideoFilePlayer : IVideoSource, IDisposable
                 // ImageFrame 껍데기 생성 (데이터는 _bufferData를 계속 덮어씀)
                 _workingFrame = new ImageFrame(bufferSize);
 
-                _currentFrameIndex = 8000;
+                _currentFrameIndex = 0;
                 IsLoaded = true;
 
                 // 로드 직후 첫 프레임 디코딩 준비 (썸네일 등)

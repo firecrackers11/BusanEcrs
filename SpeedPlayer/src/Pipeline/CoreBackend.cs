@@ -24,7 +24,7 @@ public sealed class CoreBackend : ICoreBackend
 
     public SystemState GetState() => _state;
 
-    public ControlResult CanExecute(ControlCommand cmd, object state)
+    public ControlResult CanExecute(ControlCommand cmd, SystemState state)
     {
         // TODO: state를 SystemState로 캐스팅해서 정책 적용
         // 예: 녹화중 FF/REW 불가
@@ -39,12 +39,24 @@ public sealed class CoreBackend : ICoreBackend
         {
             case ControlCommandId.Play:
             {
-                var channels = SelectedChannels().ToList();
-                var fileopen = channels.Select(x =>
-                    (x.ChannelNumber,
-                        FileFinder.FindLatestFile("", DateTime.Now, round: 0, x.CameraName)));
-                _player.FileOpen(fileopen);
-                _player.Play(null);
+                if (_state.CurrentMode == SystemMode.Live)
+                {
+                    _logger.LogInformation("Switching from Live to Playback mode.");
+                    var channels = SelectedChannels().ToList();
+                    var fileopen = channels.Select(x =>
+                        (x.ChannelNumber,
+                            FileFinder.FindLatestFile("", DateTime.Now, round: 0, x.CameraName)));
+                    _player.FileOpen(fileopen);
+                    _player.Play(channels.Select(x => x.ChannelNumber));
+
+                    _channels.SwitchAllToFile();
+                    _state.CurrentMode = SystemMode.Playback;
+                }
+                else if (_state.CurrentMode == SystemMode.Playback)
+                {
+                    _player.Play(null);
+                }
+
                 break;
             }
 

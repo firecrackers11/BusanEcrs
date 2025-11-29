@@ -37,6 +37,25 @@ public class MultiPlayerController
 
     public void FileOpen(IEnumerable<(int channelId, string filepath)>? channels)
     {
+
+        foreach (var player in _players)
+        {
+            try
+            {
+                var ch = channels.FirstOrDefault(x => x.channelId == player.PlayerId);
+                //string fullPath = Path.Combine(AppContext.BaseDirectory, ch.filepath);
+                string fullPath = Path.Combine(AppContext.BaseDirectory, "50.mp4");
+                player.LoadFile(fullPath);//ch.filepath);
+                _logger.LogInformation("File Open: {ChannelId}, {FilePath}", ch.channelId, fullPath);
+            }
+            catch (Exception e)
+            {
+                _logger.LogInformation("File Open Error: {Message}", e.Message);
+                throw;
+            }
+
+        }
+
         _logger.LogInformation("File Open All");
     }
 

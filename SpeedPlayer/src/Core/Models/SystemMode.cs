@@ -13,5 +13,7 @@ public enum SystemMode
     /// <summary>
     /// 재생 모드 (파일 소스)
     /// </summary>
-    Playback
+    Playback,
+
+    Recording
 }

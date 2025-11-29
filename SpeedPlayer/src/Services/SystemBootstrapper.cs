@@ -58,7 +58,7 @@ public class SystemBootstrapper : IHostedService
         InitializeChannels();
 
         // 3단계: 시스템 가동 (SDI 출력 시작)
-        //_channelManager.StartAllOutputs();
+        _channelManager.StartAllOutputs();
 
         _core.Start();
 
@@ -92,8 +92,6 @@ public class SystemBootstrapper : IHostedService
                 channel.LiveSource.Connect(ndiSource);
                 _logger.LogInformation("NDI 소스 '{NdiSourceName}' 연결 완료.", profile.NdiSourceName);
             }
-
-            break;
         }
     }
 }
