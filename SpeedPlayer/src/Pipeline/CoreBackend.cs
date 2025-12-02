@@ -107,6 +107,7 @@ public sealed class CoreBackend : ICoreBackend
             case ControlCommandId.Record:
             {
                 _state.IsRecording = true;
+                _logger.LogInformation("Start Recording");
                 await EncoderServiceImpl.BroadcastCommandAsync(
                     new EncoderCommand
                     {

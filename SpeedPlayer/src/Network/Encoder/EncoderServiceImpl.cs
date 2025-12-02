@@ -22,8 +22,18 @@ public class EncoderServiceImpl : EncoderService.EncoderServiceBase
                 if (evt.Type == EncoderEvent.Types.EventType.Connected)
                 {
                     currentEncoderName = evt.EncoderName;
-                    _connectedEncoders[currentEncoderName] = responseStream;
-                    Console.WriteLine($"Encoder Registered: {currentEncoderName}");
+
+                    // [수정] 중요: 딕셔너리에 스트림 저장 로직 추가!
+                    // 이미 존재한다면 제거 후 갱신 (재접속 처리)
+                    if (_connectedEncoders.ContainsKey(currentEncoderName))
+                    {
+                        _connectedEncoders.TryRemove(currentEncoderName, out _);
+                    }
+
+                    if (_connectedEncoders.TryAdd(currentEncoderName, responseStream))
+                    {
+                        Console.WriteLine($"Encoder Registered: {currentEncoderName}");
+                    }
                 }
                 else
                 {

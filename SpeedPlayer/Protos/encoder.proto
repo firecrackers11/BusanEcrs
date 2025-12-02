@@ -11,9 +11,14 @@ service EncoderService {
 message EncoderCommand {
   enum CommandType {
     NONE = 0;
-    START_RECORDING = 1;
+    START_RECORDING = 1; // 경기 시작 전 2분 전쯤에 녹화를 한다.
     STOP_RECORDING = 2;
-    UPDATE_CORNER = 3;
+    UPDATE_CORNER = 3; // text_data가 같이 전달된다. lap_corner(ex. 01_08)
+    UPDATE_LAP_TEXT = 4; // text_data가 같이 전달된다. lap/total_lap(ex. 01/05)
+    UPDATE_LAST200M = 5; // text_data가 같이 전달된다. 200M 02:30.20
+    RESET_GAME = 6; // round 정보를 갱신한다. round 가 같이 전달된다.
+    START_GAME = 7; // 녹화 중 실제 경기를 시작한다.
+    END_GAME = 8; // 경기가 끝난다. START_GAME 반대 개념으로 정의는 하지만 실제 사용하지는 않는다.
     POWER_OFF = 99;
   }
 
@@ -24,6 +29,7 @@ message EncoderCommand {
   int32 corner = 5;
   string text_data = 6; // LapTime 등
   string date = 7; // "YYYY_MM_DD"
+  string recording_file_name = 8;
 }
 
 // [Encoder -> Player] 이벤트/상태

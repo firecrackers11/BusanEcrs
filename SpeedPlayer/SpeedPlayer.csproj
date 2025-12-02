@@ -32,10 +32,10 @@
     </ItemGroup>
 
     <ItemGroup>
-      <Folder Include="src\Hardware\Controller\Serial\" />
       <Folder Include="src\Hardware\VideoSources\Files\" />
       <Folder Include="src\Host\Configuration\" />
       <Folder Include="src\Host\Workers\" />
+      <Folder Include="src\Services\" />
       <Folder Include="src\TestPrograms\" />
     </ItemGroup>
 

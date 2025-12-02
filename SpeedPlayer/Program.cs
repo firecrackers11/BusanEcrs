@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using ProtoBuf.Grpc;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
+using SpeedPlayer.Workers;
 
 FFmpegInitializer.Initialize();
 
@@ -45,6 +46,7 @@ builder.Services.AddSingleton<EncoderServiceImpl>();
 
 // Worker 서비스 등록
 builder.Services.AddHostedService<SystemBootstrapper>();
+builder.Services.AddHostedService<NdiReconnectionWorker>();
 
 // 호스트 빌드 및 실행
 var app = builder.Build();

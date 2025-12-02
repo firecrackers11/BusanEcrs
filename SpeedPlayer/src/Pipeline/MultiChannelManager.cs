@@ -49,4 +49,9 @@ public class MultiChannelManager
     {
         return _channels.Find(c => c.ChannelId == id);
     }
+
+    public IEnumerable<VideoChannel> GetAllChannels()
+    {
+        return _channels;
+    }
 }
