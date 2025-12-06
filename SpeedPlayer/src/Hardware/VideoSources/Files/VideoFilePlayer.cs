@@ -19,17 +19,14 @@ public class VideoFilePlayer : IVideoSource, IDisposable
     public bool IsPlaying { get; private set; } = false;
     public PlaybackDirection Direction { get; set; } = PlaybackDirection.Forward;
 
+    // ... (ElapsedTime, Speed, FrameRate 등 기존 프로퍼티 유지) ...
     public long ElapsedTime
     {
         get
         {
             var fps = FrameRate;
             if (fps <= 0.0) return 0;
-
-            // frame -> seconds -> milliseconds
             var ms = (_currentFrameIndex / fps) * 1000.0;
-
-            // 소수점 반올림(원하면 Floor로 바꿔도 됩니다)
             return (long)Math.Round(ms, MidpointRounding.AwayFromZero);
         }
     }
@@ -43,18 +40,13 @@ public class VideoFilePlayer : IVideoSource, IDisposable
 
     private double FrameRate => _decoder?.FrameRate ?? 0.0;
 
-    // --- 프레임 위치 ---
-    private double _currentFrameIndex = 0.0; // 소수점 단위의 정밀 위치
+    private double _currentFrameIndex = 0.0;
     private long _totalFrames = 0;
 
-    // --- FFmpeg 및 메모리 ---
     private VideoStreamDecoder? _decoder;
     private VideoFrameConverter? _converter;
-
-    // 단 하나의 재사용 가능한 버퍼 (Just-In-Time 디코딩용)
     private ImageFrame? _workingFrame;
 
-    // 줌/크롭
     private int _zoomFactor = 1;
     private int _cropX = 0;
     private int _cropY = 0;
@@ -64,13 +56,13 @@ public class VideoFilePlayer : IVideoSource, IDisposable
         _logger = logger;
     }
 
-    // VideoChannel에서 버퍼링 대기 루프를 통과시키기 위해 항상 충분한 수 반환
     public bool IsPlaybackReady => true;
 
     public bool LoadFile(string filePath)
     {
         lock (_lock)
         {
+            // 1. 기존 리소스 완벽 제거
             Cleanup();
 
             try
@@ -81,18 +73,17 @@ public class VideoFilePlayer : IVideoSource, IDisposable
                     return false;
                 }
 
+                // 2. 새 디코더 생성
                 _decoder = new VideoStreamDecoder(_logger, useHardwareDecoder: true);
 
-                // 초기 줌 상태 반영하여 오픈
                 if (!_decoder.Open(filePath, _zoomFactor, _cropX, _cropY))
                 {
+                    _logger.LogError("Decoder Open Failed");
                     return false;
                 }
 
                 _totalFrames = _decoder.TotalFrames;
 
-                // SDI 출력(DeckLink)에 맞춘 1920x1080 UYVY 변환기 생성
-                // 필요하다면 해상도를 Config에서 받아오도록 수정 가능
                 int targetWidth = 1920;
                 int targetHeight = 1080;
 
@@ -100,17 +91,14 @@ public class VideoFilePlayer : IVideoSource, IDisposable
                     _decoder.Width, _decoder.Height, _decoder.PixelFormat,
                     targetWidth, targetHeight, AVPixelFormat.AV_PIX_FMT_UYVY422);
 
-                // 단일 버퍼 할당 (UYVY는 픽셀당 2바이트)
                 int bufferSize = targetWidth * targetHeight * 2;
-
-                // ImageFrame 껍데기 생성 (데이터는 _bufferData를 계속 덮어씀)
                 _workingFrame = new ImageFrame(bufferSize);
 
                 _currentFrameIndex = 0;
                 IsLoaded = true;
-
-                // 로드 직후 첫 프레임 디코딩 준비 (썸네일 등)
-                DecodeFrame((long)_currentFrameIndex);
+                
+                // 첫 프레임 로드
+                DecodeFrame(0);
 
                 _logger.LogInformation("Loaded: {Path}, Frames: {Frames}", filePath, _totalFrames);
                 return true;
@@ -124,6 +112,8 @@ public class VideoFilePlayer : IVideoSource, IDisposable
         }
     }
 
+    // ... (GetNextFrame, DecodeFrame, ReturnFrame 기존 로직 유지) ...
+
     public ImageFrame? GetNextFrame()
     {
         lock (_lock)
@@ -131,17 +121,15 @@ public class VideoFilePlayer : IVideoSource, IDisposable
             if (!IsLoaded || _decoder == null || _workingFrame == null)
                 return null;
 
-            // 1. 재생 중이라면 위치 이동 계산
             if (IsPlaying)
             {
                 double step = _speed * (int)Direction;
                 _currentFrameIndex += step;
 
-                // 루프 또는 정지 처리
                 if (_currentFrameIndex >= _totalFrames - 1)
                 {
                     _currentFrameIndex = _totalFrames - 1;
-                    IsPlaying = false; // 끝에 도달하면 일시정지 (또는 Loop 옵션 처리)
+                    IsPlaying = false;
                 }
                 else if (_currentFrameIndex <= 0)
                 {
@@ -150,52 +138,65 @@ public class VideoFilePlayer : IVideoSource, IDisposable
                 }
             }
 
-            long targetFrame = (long)_currentFrameIndex;
-
-            // 2. 즉시 디코딩 (GOP=1 이므로 Seek 비용이 매우 낮음)
-            // 반환값은 항상 내부 _workingFrame 인스턴스입니다.
-            // VideoChannel 루프가 순차적(Get -> Output -> Return)이므로 데이터 오염 없음.
-            bool success = DecodeFrame(targetFrame);
-
+            // 디코딩 실패 시 null 반환하지 않고 이전 프레임이라도 유지하려면
+            // DecodeFrame 결과와 상관없이 _workingFrame 리턴할 수도 있음
+            bool success = DecodeFrame((long)_currentFrameIndex);
             return success ? _workingFrame : null;
         }
     }
 
-    /// <summary>
-    /// 내부적으로 Seek 후 Decode 수행하여 _bufferData 채움
-    /// </summary>
-    private bool DecodeFrame(long frameIndex)
+    private long _lastDecodedFrame = -1;
+
+    private bool DecodeFrame(long targetFrameIndex)
     {
         if (_decoder == null || _converter == null) return false;
 
         try
         {
-            // GOP=1 파일은 이 Seek가 매우 빠름
-            if (_decoder.SeekToFrame(frameIndex))
+            bool needSeek = true;
+
+            // [최적화 핵심]
+            // 만약 정방향 재생 중이고, 목표 프레임이 바로 다음 프레임이라면 Seek를 하지 않습니다.
+            // (단, 재생 속도가 1배속이 아니거나 역방향이면 무조건 Seek해야 함)
+            if (targetFrameIndex == _lastDecodedFrame + 1)
             {
-                // 줌/크롭 적용하여 디코딩
-                if (_decoder.TryDecodeNextFrame(out AVFrame avFrame, applyZoom: true))
+                needSeek = false;
+            }
+
+            // 강제 Seek가 필요하거나, 프레임이 연속되지 않은 경우에만 Seek 수행
+            if (needSeek)
+            {
+                if (!_decoder.SeekToFrame(targetFrameIndex))
                 {
-                    // YUV/RGB -> UYVY 변환하여 _bufferData에 쓰기
-                    _converter.ConvertToBuffer(avFrame, _workingFrame.Data);
-                    return true;
+                    _logger.LogWarning($"Seek failed to frame {targetFrameIndex}");
+                    return false;
                 }
+            }
+
+            // [중요] Seek를 안 했다면 그냥 TryDecodeNextFrame을 호출하면 자연스럽게 다음 장을 가져옴
+            if (_decoder.TryDecodeNextFrame(out AVFrame avFrame, applyZoom: false))
+            {
+                // 성공했다면 버퍼 변환
+                _converter.ConvertToBuffer(avFrame, _workingFrame.Data);
+            
+                // 현재 디코딩한 프레임 번호 갱신
+                _lastDecodedFrame = targetFrameIndex;
+                return true;
+            }
+            else
+            {
+                // 디코딩 실패 (파일 끝 등) -> 로그 남기지 말고 false 리턴 (루프 종료용)
+                return false; 
             }
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error decoding frame {Index}", frameIndex);
+            _logger.LogError(ex, "Error decoding frame {Index}", targetFrameIndex);
         }
         return false;
     }
 
-    public void ReturnFrame(ImageFrame frame)
-    {
-        // 단일 버퍼 재사용 방식이므로 별도 해제 불필요.
-        // 다음 GetNextFrame 호출 시 데이터가 덮어씌워짐.
-    }
-
-    // --- 제어 명령 ---
+    public void ReturnFrame(ImageFrame frame) { }
 
     public void Play()
     {
@@ -207,13 +208,14 @@ public class VideoFilePlayer : IVideoSource, IDisposable
         lock (_lock) IsPlaying = false;
     }
 
+    // [수정] Stop 호출 시 리소스 완전 제거
     public void Stop()
     {
         lock (_lock)
         {
+            _logger.LogInformation("Stop called. Cleaning up resources.");
             IsPlaying = false;
-            _currentFrameIndex = 0;
-            DecodeFrame(0); // 정지 시 첫 프레임 보여주기
+            Cleanup(); // 여기서 리소스를 날려버립니다.
         }
     }
 
@@ -223,35 +225,26 @@ public class VideoFilePlayer : IVideoSource, IDisposable
         {
             if (!IsLoaded) return;
             _currentFrameIndex = Math.Clamp(frameNumber, 0, _totalFrames - 1);
-            // Seek 후 즉시 화면 갱신을 원한다면 여기서 DecodeFrame을 호출할 수도 있음
-            // 하지만 보통 Pipeline 루프가 돌면서 GetNextFrame에서 처리됨.
         }
     }
-    
+
     public void SeekFromTime(long timeMs)
     {
         lock (_lock)
         {
             if (!IsLoaded) return;
-
-            // 1. 프레임 레이트 가져오기
             var frameRate = _decoder.FrameRate;
-
-            // 2. 밀리초(ms)를 프레임 번호로 변환
-            // 예: 1500ms(1.5초) * 60fps = 90번째 프레임
-            // 정밀도를 위해 1000.0(double)으로 나누어 계산 후 long으로 캐스팅합니다.
             long targetFrame = (long)((double)timeMs / 1000.0 * frameRate);
-
-            // 3. 유효 범위(0 ~ 전체 프레임 수) 내로 제한하여 적용
             _currentFrameIndex = Math.Clamp(targetFrame, 0, _totalFrames - 1);
         }
     }
-
+    
+    // ... (Step, SetZoom 등 기존 로직 유지) ...
     public void Step(long frames)
     {
         lock (_lock)
         {
-            IsPlaying = false; // Step은 보통 일시정지 상태에서 수행
+            IsPlaying = false; 
             Seek((long)_currentFrameIndex + frames);
         }
     }
@@ -263,27 +256,35 @@ public class VideoFilePlayer : IVideoSource, IDisposable
             _zoomFactor = zoomFactor;
             _cropX = cropX;
             _cropY = cropY;
-
             _decoder?.SetZoomRegion(_zoomFactor, _cropX, _cropY);
-
-            // 줌 변경 즉시 반영을 위해 현재 프레임 다시 디코딩
-            // (Pipeline 루프가 Pause 상태여도 화면이 갱신되게 하려면
-            //  VideoChannel 구조상 Pause 중에도 GetNextFrame을 계속 호출해야 함)
         }
     }
 
+    // [핵심 수정] 리소스 해제 로직 강화
     private void Cleanup()
     {
         IsLoaded = false;
         IsPlaying = false;
 
-        _converter?.Dispose();
-        _converter = null;
+        if (_converter != null)
+        {
+            _converter.Dispose();
+            _converter = null;
+        }
 
-        _decoder?.Dispose();
-        _decoder = null;
+        if (_decoder != null)
+        {
+            _decoder.Dispose();
+            _decoder = null;
+        }
 
         _workingFrame = null;
+
+        // [중요] FFmpeg/Hardware Decoder 사용 시 필수적인 강제 GC
+        // Unmanaged 리소스(C++ 힙, GPU 핸들)가 즉시 해제되지 않아
+        // 재로딩 시 메모리 부족이나 GPU 컨텍스트 충돌로 느려지는 현상을 막습니다.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
     }
 
     public void Dispose()
