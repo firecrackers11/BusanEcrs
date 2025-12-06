@@ -52,6 +52,10 @@ public sealed class CoreBackend : ICoreBackend
     {
         switch (cmd.CommandId)
         {
+            case ControlCommandId.TogglePlayback:
+                await ExecuteTogglePlaybackCommand();
+                break;
+            
             case ControlCommandId.Play:
             {
                 await ExecutePlay();
@@ -60,8 +64,7 @@ public sealed class CoreBackend : ICoreBackend
 
             case ControlCommandId.Pause:
             {
-                var channels = SelectedChannels().ToList();
-                _player.Pause(channels.Select(x => x.ChannelNumber));
+                ExecutePause();
                 break;
             }
 
@@ -308,11 +311,7 @@ public sealed class CoreBackend : ICoreBackend
             .ToList();
     }
 
-    // TODO. Live 상태에서는 파일만 읽어오고 실제 재생은 하지 않는게 맞다.
-    // 하지만 재생 중에 라운드가 바뀌어도 똑같이 파일 로드만 하고 재생하지 않아야한다.
-    // 따라서 이 함수를 bool playNow 인자를 받도록 수정해야한다.
-    // 수정된 ExecutePlay 메소드 제안
-    private async Task ExecutePlay()
+    private async Task ExecuteTogglePlaybackCommand()
     {
         if (_state.CurrentMode == SystemMode.Live)
         {
@@ -320,8 +319,35 @@ public sealed class CoreBackend : ICoreBackend
         }
         else if (_state.CurrentMode == SystemMode.Playback)
         {
+            if (_state.IsPaused)
+                ResumePlayback();
+            else
+                ExecutePause();
+        }
+    }
+    
+    // TODO. Live 상태에서는 파일만 읽어오고 실제 재생은 하지 않는게 맞다.
+    // 하지만 재생 중에 라운드가 바뀌어도 똑같이 파일 로드만 하고 재생하지 않아야한다.
+    // 따라서 이 함수를 bool playNow 인자를 받도록 수정해야한다.
+    // 수정된 ExecutePlay 메소드 제안
+    private async Task ExecutePlay()
+    {
+        _state.IsPaused = false;
+        if (_state.CurrentMode == SystemMode.Live)
+        {
+            await SwitchToPlaybackMode();
+        }
+        else if (_state.CurrentMode == SystemMode.Playback)
+        { 
             ResumePlayback();
         }
+    }
+
+    private void ExecutePause()
+    {
+        _state.IsPaused = true;
+        var channels = SelectedChannels().ToList();
+        _player.Pause(channels.Select(x => x.ChannelNumber));
     }
 
     private async Task SwitchToPlaybackMode()
@@ -354,6 +380,7 @@ public sealed class CoreBackend : ICoreBackend
     // 단순 재생 재개
     private void ResumePlayback()
     {
+        _state.IsPaused = false;
         var selectedChannelNumbers = SelectedChannelNumbers().ToList();
         _player.SetSpeed(selectedChannelNumbers, 1);
         _player.Play(selectedChannelNumbers);

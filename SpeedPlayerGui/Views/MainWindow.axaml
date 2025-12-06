@@ -130,6 +130,9 @@
         
         <KeyBinding Gesture="Down"
                     Command="{Binding FastBackwardCommand}" />
+        
+        <KeyBinding Gesture="Space"
+                    Command="{Binding TogglePlaybackCommand}" />
     </Window.KeyBindings>
     
     <Window.Styles>

@@ -152,6 +152,8 @@ public class MainWindowViewModel : ViewModelBase
         }, outputScheduler: RxApp.MainThreadScheduler);
 
         // Playback Commands
+        TogglePlaybackCommand = ReactiveCommand.Create(() =>
+            _inputAdapter.Send(ControlCommandId.TogglePlayback), outputScheduler: RxApp.MainThreadScheduler);
         PlayCommand = ReactiveCommand.Create(() =>
             _inputAdapter.Send(ControlCommandId.Play), outputScheduler: RxApp.MainThreadScheduler);
         StopCommand = ReactiveCommand.Create(() =>
@@ -385,6 +387,7 @@ public class MainWindowViewModel : ViewModelBase
     public ReactiveCommand<Unit, Unit> AllCameraCommand { get; private set; } = null!;
     public ReactiveCommand<object, Unit> SelectPlayerCommand { get; private set; } = null!;
 
+    public ReactiveCommand<Unit, Unit> TogglePlaybackCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> PlayCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> StopCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> PauseCommand { get; private set; } = null!;

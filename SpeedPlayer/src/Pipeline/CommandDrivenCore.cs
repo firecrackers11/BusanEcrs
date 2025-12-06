@@ -96,7 +96,7 @@ public sealed class CommandDrivenCore : IAsyncDisposable
 
     private async Task StateLoopAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(85));
 
         while (await timer.WaitForNextTickAsync(ct))
         {

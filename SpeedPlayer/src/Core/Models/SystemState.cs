@@ -23,9 +23,9 @@ public class SystemState
     public bool IsPaused { get; set; }
     public long ElapsedTime { get; set; }
     public long TotalTime { get; set; }
-    public int SelectedRound { get; set; }
-    public int SelectedLap { get; set; }
-    public int SelectedCorner { get; set; }
+    public int SelectedRound { get; set; } = 1; // 1번부터 index
+    public int SelectedLap { get; set; } = 1; // 1번부터 index
+    public int SelectedCorner { get; set; } = 0; // 0번부터 index
     public int SelectedPlayer { get; set; }
     public string CornerDataInRacing { get; set; } = "";
     

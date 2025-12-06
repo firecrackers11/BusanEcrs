@@ -57,4 +57,5 @@ public enum ControlCommandId
     [EnumMember] UpdateLast200m = 103,  // 결승선 통과 (200m 기록)
     
     [EnumMember] CornetData = 110,
+    [EnumMember] TogglePlayback = 111,
 }
