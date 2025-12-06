@@ -53,4 +53,10 @@ public class AppStateSnapshot
     // 필요하다면 타임코드 문자열도 서버에서 만들어 보낼 수 있음
     [ProtoMember(13)]
     public string TimeDisplay { get; set; } = "00:00:00:00";
+    
+    [ProtoMember(14)]
+    public long RecordingStartTime { get; set; }
+
+    [ProtoMember(15)]
+    public string CornerData { get; set; } = "";
 }

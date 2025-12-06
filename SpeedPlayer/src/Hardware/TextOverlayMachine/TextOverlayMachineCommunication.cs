@@ -78,7 +78,7 @@ public class TextOverlayMachineCommunication : IAsyncDisposable
                 {
                     try
                     {
-                        await Task.Delay(1);
+                        await Task.Delay(1, _cts.Token);
                         await ProcessQueue();
                     }
                     catch (Exception ex)

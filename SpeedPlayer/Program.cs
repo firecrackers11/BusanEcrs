@@ -18,11 +18,17 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using SpeedPlayer.Workers;
 using SpeedPlayer.Hardware.TextOverlayMachine;
 using SpeedPlayer.Hardware.ConerDataMachine;
+using Serilog;
 
 FFmpegInitializer.Initialize();
 
 // WorkerService 호스트 빌더 생성
 var builder = WebApplication.CreateBuilder(args);
+builder.Host.UseSerilog((context, services, configuration) => configuration
+    .ReadFrom.Configuration(context.Configuration)
+    .ReadFrom.Services(services)
+    .Enrich.FromLogContext()
+    .WriteTo.Console());
 
 builder.WebHost.ConfigureKestrel(o =>
 {

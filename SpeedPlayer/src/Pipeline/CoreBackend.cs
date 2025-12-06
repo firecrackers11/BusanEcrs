@@ -208,10 +208,11 @@ public sealed class CoreBackend : ICoreBackend
             {
                 if (_state.CurrentMode == SystemMode.Live)
                 {
-                    _state.SelectedLap = cmd.IntValue;
+                    _state.SelectedCorner = cmd.IntValue;
                 }
                 else if (_state.CurrentMode == SystemMode.Playback)
                 {
+                    _state.SelectedCorner = cmd.IntValue;
                     Seek(_state.SelectedLap, _state.SelectedCorner);
                 }
                 
@@ -249,20 +250,24 @@ public sealed class CoreBackend : ICoreBackend
             
             // from text overlay machine
             case ControlCommandId.ResetGame:
+                _logger.LogInformation("reset game");
                 await EncoderServiceImpl.BroadcastCommandAsync(
                     new EncoderCommand
                     {
                         CommandType = EncoderCommand.Types.CommandType.ResetGame,
                         TextData = cmd.TextData
                     });
+                _logger.LogInformation("end reset game");
                 break;
 
             case ControlCommandId.StartGame:
+                _logger.LogInformation("start game");
                 await EncoderServiceImpl.BroadcastCommandAsync(
                     new EncoderCommand
                     {
                         CommandType = EncoderCommand.Types.CommandType.StartGame
                     });
+                _logger.LogInformation("end start game");
                 break;
             
             case ControlCommandId.UpdateLapText:
@@ -311,114 +316,170 @@ public sealed class CoreBackend : ICoreBackend
     {
         if (_state.CurrentMode == SystemMode.Live)
         {
-            _logger.LogInformation("Switching from Live to Playback mode. Searching for files...");
-            var channels = SelectedChannels().ToList();
-            
-            // --- [수정] 파일 찾기 재시도 로직 추가 시작 ---
-            int maxRetries = 10; // 5초 (500ms * 10)
-            int delayMs = 500;
-            bool filesReady = false;
-            
-            List<(int ChannelNumber, string Path)> fileOpenList = new();
-            string validCornerFile = null;
-            
-            _logger.LogInformation(string.Join(",", channels.Select(x => x.ChannelNumber)));
-            for (int i = 0; i < maxRetries; i++)
-            {
-                // 1. 영상 파일 찾기
-                // 모든 선택된 채널에 대해 파일이 존재하는지 확인합니다.
-                // (요구사항에 따라 일부 채널만 있어도 재생할지, 모두 있어야 할지 결정 필요. 여기서는 '하나라도 있으면' 진행하거나 '주요 채널' 위주로 판단)
-                var currentAttemptFiles = channels.Select(x =>
-                    (x.ChannelNumber,
-                     FileFinder.FindLatestFile(_logger, x.RecordedDirectory, DateTime.Now, round: _state.SelectedRound, x.CameraName, ".mp4")))
-                    .ToList();
-
-                // 2. 코너 데이터(.txt) 찾기
-                var currentAttemptCorner = channels
-                    .Select(x =>
-                        FileFinder.FindLatestFile(_logger, x.RecordedDirectory, DateTime.Now, round: 1, x.CameraName, ".txt"))
-                    .FirstOrDefault(path => !string.IsNullOrEmpty(path) && File.Exists(path));
-
-                // 조건: 최소한 하나의 영상 파일이라도 발견되었는가?
-                // (엄격한 조건을 원하시면 currentAttemptFiles.All(x => !string.IsNullOrEmpty(x.Item2)) 로 변경)
-                if (currentAttemptFiles.Any(x => !string.IsNullOrEmpty(x.Item2)))
-                {
-                    fileOpenList = currentAttemptFiles;
-                    validCornerFile = currentAttemptCorner;
-                    filesReady = true;
-                    break; // 파일을 찾았으므로 루프 탈출
-                }
-
-                // 파일을 못 찾았으면 대기
-                _logger.LogWarning($"Files not ready yet. Retrying {i + 1}/{maxRetries}...");
-                await Task.Delay(delayMs);
-            }
-
-            if (!filesReady)
-            {
-                _logger.LogError("Timeout: Failed to find recording files after 5 seconds.");
-                // 여기서 리턴하여 재생을 시도하지 않거나, UI에 에러 상태를 알리는 로직이 필요합니다.
-                return; 
-            }
-            // --- [수정] 파일 찾기 재시도 로직 추가 끝 ---
-
-            // 3. 데이터 파싱 및 로드 (validCornerFile 사용)
-            if (validCornerFile != null)
-            {
-                try
-                {
-                    var lines = await File.ReadAllLinesAsync(validCornerFile);
-                    _state.CornetData.Clear();
-
-                    foreach (var line in lines)
-                    {
-                        var parts = line.Split(',');
-                        if (parts.Length >= 3)
-                        {
-                            if (int.TryParse(parts[0], out int lap) &&
-                                int.TryParse(parts[1], out int corner))
-                            {
-                                if (TimeSpan.TryParseExact(parts[2].Trim(), @"mm\:ss\.ff",
-                                        CultureInfo.InvariantCulture, TimeSpanStyles.None, out TimeSpan ts))
-                                {
-                                    _state.CornetData.Add((lap, corner, (long)ts.TotalMilliseconds));
-                                }
-                            }
-                        }
-                    }
-                    _logger.LogInformation($"Corner Data Loaded: {_state.CornetData.Count} points.");
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to parse corner data file.");
-                }
-            }
-            else
-            {
-                _logger.LogWarning("No valid corner data file found (even after retries). Proceeding with video only.");
-            }
-
-            // 영상 재생 시작
-            _player.FileOpen(fileOpenList);
-            _player.Play(channels.Select(x => x.ChannelNumber));
-
-            _channels.SwitchAllToFile();
-            _state.CurrentMode = SystemMode.Playback;
+            await SwitchToPlaybackMode();
         }
         else if (_state.CurrentMode == SystemMode.Playback)
         {
-            var channels = SelectedChannels().ToList();
-            var selectedChannelNumbers = channels.Select(x => x.ChannelNumber).ToList();
-            _player.SetSpeed(selectedChannelNumbers, 1);
-            _player.Play(selectedChannelNumbers);
+            ResumePlayback();
         }
+    }
+
+    private async Task SwitchToPlaybackMode()
+    {
+        _logger.LogInformation("Switching from Live to Playback mode. Searching for files...");
+
+        // 1. 파일 탐색 (재시도 로직 포함)
+        // cornerFiles는 이제 List<string> 입니다.
+        var (videoFiles, cornerFiles) = await FindPlayableFilesAsync();
+
+        if (videoFiles.Count == 0)
+        {
+            _logger.LogError("Timeout: Failed to find recording files after retries.");
+            return;
+        }
+
+        // 2. 코너 데이터 로드 (List<string> 전달)
+        await LoadCornerDataAsync(cornerFiles);
+
+        // 3. 플레이어 재생 시작 및 하드웨어 전환
+        var channelNumbers = videoFiles.Select(x => x.ChannelNumber).ToList();
+
+        _player.FileOpen(videoFiles);
+        _player.Play(channelNumbers);
+
+        _channels.SwitchAllToFile();
+        _state.CurrentMode = SystemMode.Playback;
+    }
+
+    // 단순 재생 재개
+    private void ResumePlayback()
+    {
+        var selectedChannelNumbers = SelectedChannelNumbers().ToList();
+        _player.SetSpeed(selectedChannelNumbers, 1);
+        _player.Play(selectedChannelNumbers);
+    }
+    
+    // 반환 타입 변경: string? CornerFile -> List<string> CornerFiles
+    private async Task<(List<(int ChannelNumber, string Path)> Videos, List<string> CornerFiles)> FindPlayableFilesAsync()
+    {
+        var channels = SelectedChannels().ToList();
+        int maxRetries = 10;
+        int delayMs = 500;
+
+        _logger.LogInformation(string.Join(",", channels.Select(x => x.ChannelNumber)));
+
+        var selectedRound = _state.SelectedRound;
+        for (int i = 0; i < maxRetries; i++)
+        {
+            // 영상 파일 찾기
+            var currentAttemptFiles = channels.Select(x =>
+                    (x.ChannelNumber,
+                        FileFinder.FindLatestFile(_logger, x.RecordedDirectory, DateTime.Now,
+                            round: selectedRound, x.CameraName, ".mp4")))
+                .ToList();
+
+            // [수정됨] 코너 데이터 파일 찾기: FirstOrDefault 제거하고 Where로 유효한 것 모두 수집
+            var currentAttemptCornerFiles = channels
+                .Select(x =>
+                    FileFinder.FindLatestFile(_logger, x.RecordedDirectory, DateTime.Now, round: selectedRound, x.CameraName,
+                        ".txt"))
+                .Where(path => !string.IsNullOrEmpty(path) && File.Exists(path))
+                .ToList();
+
+            // 유효한 영상 파일이 하나라도 있는지 확인
+            if (currentAttemptFiles.Any(x => !string.IsNullOrEmpty(x.Item2)))
+            {
+                var validVideoFiles = currentAttemptFiles
+                    .Where(x => !string.IsNullOrEmpty(x.Item2))
+                    .ToList();
+
+                // 영상 파일 리스트와 코너 파일 리스트 반환
+                return (validVideoFiles, currentAttemptCornerFiles);
+            }
+
+            _logger.LogWarning($"Files not ready yet. Retrying {i + 1}/{maxRetries}...");
+            await Task.Delay(delayMs);
+        }
+
+        // 실패 시 빈 리스트 반환
+        return (new List<(int, string)>(), new List<string>());
+    }
+    
+    // 코너 데이터 파싱 로직 (다중 파일 병합 및 중복 처리)
+    private async Task LoadCornerDataAsync(List<string> filePaths)
+    {
+        if (filePaths == null || filePaths.Count == 0)
+        {
+            _logger.LogWarning("No valid corner data files found. Proceeding with video only.");
+            return;
+        }
+
+        _state.CornerData.Clear();
+
+        // 중복 체크를 위한 HashSet (Lap, Corner)
+        var processedKeys = new HashSet<(int, int)>();
+
+        foreach (var filePath in filePaths)
+        {
+            if (!File.Exists(filePath)) continue;
+
+            try
+            {
+                var lines = await File.ReadAllLinesAsync(filePath);
+
+                foreach (var line in lines)
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+
+                    // 1. 태그 제거 로직
+                    // 예: "0,0,00:00.05" -> "0,0,00:00.05"
+                    var cleanLine = line;
+                    int bracketIndex = line.IndexOf(']');
+                    if (bracketIndex >= 0)
+                    {
+                        cleanLine = line.Substring(bracketIndex + 1).Trim();
+                    }
+
+                    var parts = cleanLine.Split(',');
+
+                    // 데이터 파싱 및 유효성 검사
+                    if (parts.Length >= 3 &&
+                        int.TryParse(parts[0], out int lap) &&
+                        int.TryParse(parts[1], out int corner) &&
+                        TimeSpan.TryParseExact(parts[2].Trim(), @"mm\:ss\.ff", CultureInfo.InvariantCulture,
+                            TimeSpanStyles.None, out TimeSpan ts))
+                    {
+                        // 2. 중복 검사: 이미 등록된 (lap, corner) 조합이면 무시 (처음 것 유지)
+                        if (!processedKeys.Contains((lap, corner)))
+                        {
+                            processedKeys.Add((lap, corner));
+                            _state.CornerData.Add((lap, corner, (long)ts.TotalMilliseconds));
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, $"Failed to parse corner data file: {filePath}");
+            }
+        }
+
+        // (선택사항) 보기 좋게 정렬: Lap 오름차순 -> Corner 오름차순
+        _state.CornerData.Sort((a, b) =>
+        {
+            int ret = a.lap.CompareTo(b.lap);
+            return ret != 0 ? ret : a.corner.CompareTo(b.corner);
+        });
+
+        _logger.LogInformation(
+            $"Corner Data Merged & Loaded: {_state.CornerData.Count} points from {filePaths.Count} files.");
     }
 
     private void Seek(int lap, int corner)
     {
         // 리스트에서 lap과 corner가 일치하는 튜플을 찾습니다.
         // 찾지 못하면 기본값(0, 0, 0)이 반환됩니다.
-        var targetData = _state.CornetData.FirstOrDefault(x => x.lap == lap && x.corner == corner);
+        var targetData = _state.CornerData.FirstOrDefault(x => x.lap == lap && x.corner == corner);
                     
         long time = targetData.time; // 튜플의 'time' 요소 추출
 

@@ -99,7 +99,7 @@ public class MultiPlayerController
     public void Seek(IEnumerable<int>? channels, long timeMs)
     {
         _logger.LogInformation("Seek All: {TimeMs}", timeMs);
-        ProcessPlayers(channels, "Seek", player => player.Seek(timeMs));
+        ProcessPlayers(channels, "Seek", player => player.SeekFromTime(timeMs));
     }
 
     public void SetZoom(IEnumerable<int>? channels, int factor, int x, int y)

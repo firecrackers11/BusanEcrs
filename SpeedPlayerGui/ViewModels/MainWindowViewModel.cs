@@ -38,7 +38,13 @@ public class MainWindowViewModel : ViewModelBase
     private string _statusMessage = "";
     private IBrush _statusMessageColor = Brushes.White;
     private bool _suppressDateSend;
-
+    private string _recordingElapsed = "00:00.00";
+    private readonly DispatcherTimer _recordingTimer;
+    private bool _wasRecording;
+    private long _recordingBaseMs;              // 서버에서 받은 기준 ms
+    private DateTime _recordingBaseWallClock;    // 이 기준 ms를 받은 시각 (벽시계)
+    private string _cornerData;
+    
     public Interaction<Unit, Unit> CloseAppRequest { get; } = new();
     public Interaction<Unit, SpeedPlayerGui.ExitChoice> ConfirmExit { get; } = new();
 
@@ -61,6 +67,16 @@ public class MainWindowViewModel : ViewModelBase
         _client.ConnectionStatusChanged += OnConnectionStatusChanged;
 
         InitializeCommands();
+
+        // [수정] 기존 ConnectToHost() 호출 대신 루프 시작 요청
+        _client.StartConnectionLoop();
+        
+        // 녹화 시간 갱신용 타이머
+        _recordingTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(50) // 1/100초 표시면 10~50ms 정도로 충분
+        };
+        _recordingTimer.Tick += OnRecordingTimerTick;
 
         // [수정] 기존 ConnectToHost() 호출 대신 루프 시작 요청
         _client.StartConnectionLoop();
@@ -162,9 +178,9 @@ public class MainWindowViewModel : ViewModelBase
 
         // Mark Commands
         MarkInCommand = ReactiveCommand.Create(() =>
-            _inputAdapter.Send(ControlCommandId.MarkIn), outputScheduler: RxApp.MainThreadScheduler);
+            _inputAdapter.Send(ControlCommandId.ResetGame), outputScheduler: RxApp.MainThreadScheduler);
         MarkOutCommand = ReactiveCommand.Create(() =>
-            _inputAdapter.Send(ControlCommandId.MarkOut), outputScheduler: RxApp.MainThreadScheduler);
+            _inputAdapter.Send(ControlCommandId.StartGame), outputScheduler: RxApp.MainThreadScheduler);
         MarkClearCommand = ReactiveCommand.Create(() =>
             _inputAdapter.Send(ControlCommandId.MarkClear), outputScheduler: RxApp.MainThreadScheduler);
 
@@ -303,6 +319,12 @@ public class MainWindowViewModel : ViewModelBase
         get => _elapsedTime;
         set => this.RaiseAndSetIfChanged(ref _elapsedTime, value);
     }
+    
+    public string RecordingElapsed
+    {
+        get => _recordingElapsed;
+        set => this.RaiseAndSetIfChanged(ref _recordingElapsed, value);
+    }
 
     public long CurrentFrame
     {
@@ -345,7 +367,12 @@ public class MainWindowViewModel : ViewModelBase
         get => _statusMessageColor;
         set => this.RaiseAndSetIfChanged(ref _statusMessageColor, value);
     }
-
+    
+    public string CornerData
+    {
+        get => _cornerData;
+        set => this.RaiseAndSetIfChanged(ref _cornerData, value);
+    }
     #endregion
 
     #region Commands
@@ -422,6 +449,34 @@ public class MainWindowViewModel : ViewModelBase
             IsPlaying = state.IsPlaying;
             IsPaused = state.IsPaused;
             ElapsedTime = FormatTimecode(state.ElapsedTime);
+
+            // ---- 녹화 시간 처리 ----
+            // RecordingStartTime 을 "현재까지 진행된 ms" 로 가정
+            if (state.IsRecording)
+            {
+                // 새로 녹화 시작했거나 서버 기준값이 바뀐 경우 기준 재설정
+                if (!_wasRecording || state.RecordingStartTime != _recordingBaseMs)
+                {
+                    _recordingBaseMs = state.RecordingStartTime;
+                    _recordingBaseWallClock = DateTime.UtcNow;
+
+                    if (!_recordingTimer.IsEnabled)
+                        _recordingTimer.Start();
+                }
+            }
+            else
+            {
+                // 방금 막 녹화가 끝난 경우 서버 값으로 최종 정리
+                if (_wasRecording)
+                {
+                    _recordingTimer.Stop();
+                    RecordingElapsed = FormatTimecode(state.RecordingStartTime);
+                }
+            }
+
+            _wasRecording = state.IsRecording;
+
+            CornerData = state.CornerData;
         }
     }
 
@@ -462,5 +517,23 @@ public class MainWindowViewModel : ViewModelBase
         int ff = ts.Milliseconds / 10; // 1/100초
 
         return $"{mm:00}:{ss:00}.{ff:00}";
+    }
+    
+    private void OnRecordingTimerTick(object? sender, EventArgs e)
+    {
+        // 녹화 중이 아니면 타이머 정지
+        if (!_isRecording)
+        {
+            _recordingTimer.Stop();
+            return;
+        }
+
+        // 현재 시각 기준으로 얼마나 흘렀는지 계산
+        var delta = DateTime.UtcNow - _recordingBaseWallClock;
+        if (delta < TimeSpan.Zero)
+            delta = TimeSpan.Zero;
+
+        var currentMs = _recordingBaseMs + (long)delta.TotalMilliseconds;
+        RecordingElapsed = FormatTimecode(currentMs);
     }
 }

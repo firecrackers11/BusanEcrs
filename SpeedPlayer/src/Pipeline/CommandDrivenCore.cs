@@ -5,10 +5,6 @@ using SpeedPlayer.Shared.Models;
 
 namespace SpeedPlayer.Pipeline;
 
-/// <summary>
-/// Panel/GUI -> same ControlCommand.
-/// Commands are serialized by a single queue; backend does real work.
-/// </summary>
 public sealed class CommandDrivenCore : IAsyncDisposable
 {
     private readonly Channel<ControlCommand> _q =
@@ -26,6 +22,9 @@ public sealed class CommandDrivenCore : IAsyncDisposable
     private readonly List<IUiSink> _sinks = new();
     private readonly object _gate = new();
 
+    // [수정 1] 비동기 Lock을 위한 세마포어 추가 (백엔드 동시 접근 방지)
+    private readonly SemaphoreSlim _backendLock = new(1, 1);
+
     public CommandDrivenCore(ILogger<CommandDrivenCore> logger, ICoreBackend backend)
     {
         _logger = logger;
@@ -35,14 +34,15 @@ public sealed class CommandDrivenCore : IAsyncDisposable
     public void RegisterSink(IUiSink sink)
     {
         lock (_gate) _sinks.Add(sink);
-        sink.OnState(_backend.GetState().ToSnapshot()); // initial sync
+        // 초기 상태 전송 시에도 Lock 필요할 수 있으나, 생성 단계라 가정하고 생략하거나
+        // GetState() 내부가 thread-safe하지 않다면 여기서도 주의 필요.
+        // 여기서는 간단히 호출 (Start 전이라 충돌 없음 가정)
+        sink.OnState(_backend.GetState().ToSnapshot()); 
     }
 
     public void Start()
     {
         _loop ??= Task.Run(() => LoopAsync(_cts.Token));
-
-        // 별도의 Task로 실행해야 명령 처리와 상관없이 계속 돕니다.
         Task.Run(() => StateLoopAsync(_cts.Token));
     }
 
@@ -56,92 +56,97 @@ public sealed class CommandDrivenCore : IAsyncDisposable
             {
                 while (_q.Reader.TryRead(out var cmd))
                 {
-                    // [수정] 명령 최적화 (Merging) 시도
-                    // 조그셔틀이 빠를 때 Step 명령이 수십 개 쌓일 수 있음 -> 하나로 합침
                     cmd = OptimizeStepCommand(cmd);
 
-                    var state = _backend.GetState();
-
-                    var can = _backend.CanExecute(cmd, state);
-                    if (!can.Accepted)
+                    // [수정 2] 명령 실행 구간을 Lock으로 보호
+                    await _backendLock.WaitAsync(ct);
+                    try
                     {
-                        PublishResult(cmd, can);
-                        continue;
+                        var state = _backend.GetState();
+                        var can = _backend.CanExecute(cmd, state);
+                        
+                        if (!can.Accepted)
+                        {
+                            PublishResult(cmd, can);
+                            continue;
+                        }
+
+                        _logger.LogInformation("start command execute {Command}", cmd);
+                        await _backend.Execute(cmd);
+
+                        var newState = _backend.GetState();
+                        PublishState(newState.ToSnapshot());
+                        PublishResult(cmd, ControlResult.Ok());
+
+                        _logger.LogInformation("done command execute {Command}", cmd);
                     }
-
-                    _logger.LogInformation("start command execute {Command}", cmd);
-                    await _backend.Execute(cmd);
-
-                    var newState = _backend.GetState();
-                    PublishState(newState.ToSnapshot());
-                    PublishResult(cmd, ControlResult.Ok());
-
-                    _logger.LogInformation("done command execute {Command}", cmd);
+                    finally
+                    {
+                        _backendLock.Release();
+                    }
                 }
             }
+            catch (OperationCanceledException) { break; }
             catch (Exception e)
             {
-                _logger.LogDebug("Command processing loop error: {0}", e);
+                _logger.LogError(e, "Command processing loop error");
             }
         }
     }
 
-    // [추가] 주기적 상태 업데이트 루프
     private async Task StateLoopAsync(CancellationToken ct)
     {
-        // 100ms (10Hz) 간격으로 UI 업데이트
-        // UI 갱신 주기는 30ms(30fps)~100ms(10fps) 정도가 적당합니다.
-        // 너무 빠르면 네트워크(gRPC)와 UI 스레드에 부하를 줍니다.
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
 
         while (await timer.WaitForNextTickAsync(ct))
         {
             try
             {
-                // Backend에서 최신 상태(프레임 포함)를 가져옴
-                var currentState = _backend.GetState();
+                AppStateSnapshot snapshot;
 
-                // UI Sink들에게 뿌림 (gRPC로 전송됨)
-                PublishState(currentState.ToSnapshot());
+                // [수정 3] 상태 조회 시에도 Lock을 걸어 Execute()와 충돌 방지
+                // WaitAsync에 타임아웃을 두어 데드락이나 긴 대기 방지 (선택 사항)
+                await _backendLock.WaitAsync(ct); 
+                try
+                {
+                    // Backend에서 최신 상태를 가져옴
+                    var currentState = _backend.GetState();
+                    snapshot = currentState.ToSnapshot();
+                }
+                finally
+                {
+                    _backendLock.Release();
+                }
+
+                // UI 전송은 Lock 밖에서 수행 (UI 지연이 백엔드 락을 잡지 않도록)
+                PublishState(snapshot);
             }
+            catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
-                // 로그 처리 (여기서 죽으면 UI 갱신이 멈춤)
+                // [수정 4] 예외 로그 추가 (무시되던 에러 확인)
+                _logger.LogError(ex, "State loop error. UI update failed.");
             }
         }
     }
 
-    /// <summary>
-    /// 큐에 대기 중인 동일한 연속 명령을 하나로 합칩니다.
-    /// (예: StepForward(+1) 5개가 쌓여있으면 -> StepForward(+5) 1개로 변환)
-    /// </summary>
     private ControlCommand OptimizeStepCommand(ControlCommand currentCmd)
     {
-        // 최적화 대상인 명령인지 확인 (Step만 대상, Play/Stop은 합치면 안 됨)
         if (currentCmd.CommandId != ControlCommandId.StepForward &&
             currentCmd.CommandId != ControlCommandId.StepBackward)
         {
             return currentCmd;
         }
 
-        // 현재 처리하려는 명령의 이동량 (기본값 1)
         int totalSteps = currentCmd.IntValue == 0 ? 1 : currentCmd.IntValue;
         if (currentCmd.CommandId == ControlCommandId.StepBackward) totalSteps *= -1;
 
-        // 큐를 비우지 않으면서(TryPeek) 다음 명령들을 확인하는 건 Channel에서 불가능하므로,
-        // TryRead로 꺼내면서 합칠 수 있는 건 합치고, 다른 명령이 나오면 멈춰야 함.
-        // 하지만 Channel은 "다시 넣기(Prepend)"가 안 되므로,
-        // 여기서는 "연속된 동일 명령을 모두 꺼내버리는" 전략 사용.
-
         while (_q.Reader.TryPeek(out var nextCmd))
         {
-            // 다음 명령도 Step 계열인가?
             if (nextCmd.CommandId == ControlCommandId.StepForward ||
                 nextCmd.CommandId == ControlCommandId.StepBackward)
             {
-                // 큐에서 꺼냄 (소비)
                 _q.Reader.TryRead(out var consumedCmd);
-
                 int steps = consumedCmd.IntValue == 0 ? 1 : consumedCmd.IntValue;
                 if (consumedCmd.CommandId == ControlCommandId.StepBackward) steps *= -1;
 
@@ -149,19 +154,13 @@ public sealed class CommandDrivenCore : IAsyncDisposable
             }
             else
             {
-                // 다른 종류의 명령(예: Stop)이 끼어있으면 병합 중단
                 break;
             }
         }
 
-        // 합산된 결과가 0이면(앞뒤로 왔다갔다 상쇄) 무시할 수도 있지만,
-        // 여기서는 합산된 결과를 담은 새 명령 반환
-
-        // 최종 방향에 따라 CommandId와 값 결정
         var newId = totalSteps >= 0 ? ControlCommandId.StepForward : ControlCommandId.StepBackward;
         int absSteps = Math.Abs(totalSteps);
 
-        // 아무 움직임도 없으면(0) 그냥 반환하거나 무시 (여기선 원본 리턴 방지 위해 0보냄)
         if (totalSteps == 0) return currentCmd;
 
         return currentCmd with { CommandId = newId, IntValue = absSteps };
@@ -171,6 +170,7 @@ public sealed class CommandDrivenCore : IAsyncDisposable
     {
         List<IUiSink> sinks;
         lock (_gate) sinks = _sinks.ToList();
+        // gRPC 전송 등은 여기서 발생.
         foreach (var s in sinks) s.OnState(state);
     }
 
@@ -186,21 +186,13 @@ public sealed class CommandDrivenCore : IAsyncDisposable
         await _cts.CancelAsync();
         if (_loop != null)
         {
-            try
-            {
-                await _loop.ConfigureAwait(false);
-            }
-            catch
-            {
-                /* ignore */
-            }
+            try { await _loop.ConfigureAwait(false); } catch { }
         }
-
+        
         _cts.Dispose();
+        _backendLock.Dispose(); // Semaphore 해제
     }
 
-    // 이미 RegisterSink와 PublishState에서 _gate를 쓰고 있으므로
-// RemoveSink도 반드시 _gate를 써야 합니다.
     public void RemoveSink(IUiSink sink)
     {
         lock (_gate)

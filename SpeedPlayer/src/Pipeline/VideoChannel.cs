@@ -71,8 +71,6 @@ public class VideoChannel : IDisposable
 
     public void StopOutput()
     {
-        _sdiOutput.StopAsync();
-
         if (_cts != null)
         {
             _cts.Cancel();
@@ -80,6 +78,8 @@ public class VideoChannel : IDisposable
             _cts.Dispose();
             _cts = null;
         }
+        
+        _sdiOutput.StopAsync();
     }
 
     // --- 스위칭 로직 ---
@@ -114,7 +114,7 @@ public class VideoChannel : IDisposable
     {
         while (!_activeSource.IsPlaybackReady)
         {
-            await Task.Delay(10, token);
+            await Task.Delay(1, token);
         }
 
         while (!token.IsCancellationRequested)

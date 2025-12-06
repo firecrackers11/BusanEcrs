@@ -27,12 +27,13 @@ public class SystemState
     public int SelectedLap { get; set; }
     public int SelectedCorner { get; set; }
     public int SelectedPlayer { get; set; }
-
+    public string CornerDataInRacing { get; set; } = "";
+    
     public int LapInRacing { get; private set; }
     public int CornerInRacing { get; private set; }
-
+    
     public Dictionary<int, int> RecordingIndexPerRound { get; set; } = new();
-    public List<(int lap, int corner, long time)> CornetData = new();
+    public List<(int lap, int corner, long time)> CornerData = new();
 
     public SystemState()
     {
@@ -42,6 +43,19 @@ public class SystemState
     // 저장된 변수가 아니라, 호출될 때마다 원본 데이터를 기반으로 '새로' 만듭니다.
     public AppStateSnapshot ToSnapshot()
     {
+        var cornerData = "";
+        if (IsRecording)
+        {
+            cornerData = this.CornerDataInRacing;
+        }
+        else
+        {
+            var list = CornerData.Select(x => 
+                $"{x.lap:D2}-{x.corner:D2} {TimeSpan.FromMilliseconds(x.time).ToString(@"mm\:ss\.ff")}"
+            ).ToList();
+            cornerData = string.Join("\n", list);
+        }
+        
         return new AppStateSnapshot
         {
             // 단순 매핑
@@ -57,6 +71,7 @@ public class SystemState
             // ★ 복잡한 로직 처리 (Dictionary -> Int Bitmask)
             // Channels 딕셔너리를 뒤져서 비트마스크를 즉석에서 계산합니다.
             SelectedCamera = CalculateCameraBitmask(),
+            CornerData = cornerData
         };
     }
 

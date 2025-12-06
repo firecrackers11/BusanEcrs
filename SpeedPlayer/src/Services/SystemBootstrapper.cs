@@ -61,7 +61,7 @@ public class SystemBootstrapper : IHostedService
     {
         _logger.LogInformation("시스템 초기화 시작...");
 
-        _ndiSourceFinder.Initialize();
+        //_ndiSourceFinder.Initialize();
         //_ndiSources = _ndiSourceFinder.FindSources();
 
         // 1단계: 채널 생성 및 MultiChannelManager에 등록

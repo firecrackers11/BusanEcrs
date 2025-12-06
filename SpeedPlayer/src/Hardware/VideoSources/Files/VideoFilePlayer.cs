@@ -227,6 +227,25 @@ public class VideoFilePlayer : IVideoSource, IDisposable
             // 하지만 보통 Pipeline 루프가 돌면서 GetNextFrame에서 처리됨.
         }
     }
+    
+    public void SeekFromTime(long timeMs)
+    {
+        lock (_lock)
+        {
+            if (!IsLoaded) return;
+
+            // 1. 프레임 레이트 가져오기
+            var frameRate = _decoder.FrameRate;
+
+            // 2. 밀리초(ms)를 프레임 번호로 변환
+            // 예: 1500ms(1.5초) * 60fps = 90번째 프레임
+            // 정밀도를 위해 1000.0(double)으로 나누어 계산 후 long으로 캐스팅합니다.
+            long targetFrame = (long)((double)timeMs / 1000.0 * frameRate);
+
+            // 3. 유효 범위(0 ~ 전체 프레임 수) 내로 제한하여 적용
+            _currentFrameIndex = Math.Clamp(targetFrame, 0, _totalFrames - 1);
+        }
+    }
 
     public void Step(long frames)
     {

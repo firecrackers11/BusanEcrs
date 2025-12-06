@@ -4,6 +4,7 @@ using System.Collections.Concurrent;
 
 public class EncoderServiceImpl : EncoderService.EncoderServiceBase
 {
+    public static event Action<string, bool>? OnEncoderConnectionChanged;
     // 접속한 인코더 관리 (Key: EncoderName, Value: Stream Writer)
     private static readonly ConcurrentDictionary<string, IServerStreamWriter<EncoderCommand>> _connectedEncoders = new();
 
@@ -33,6 +34,7 @@ public class EncoderServiceImpl : EncoderService.EncoderServiceBase
                     if (_connectedEncoders.TryAdd(currentEncoderName, responseStream))
                     {
                         Console.WriteLine($"Encoder Registered: {currentEncoderName}");
+                        OnEncoderConnectionChanged?.Invoke(currentEncoderName, true);
                     }
                 }
                 else

@@ -18,52 +18,52 @@
 
     <Window.KeyBindings>
         <KeyBinding Gesture="F1"
-                    Command="{Binding SelectRoundCommand}" CommandParameter="0" />
-        
-        <KeyBinding Gesture="F2"
                     Command="{Binding SelectRoundCommand}" CommandParameter="1" />
         
-        <KeyBinding Gesture="F3"
+        <KeyBinding Gesture="F2"
                     Command="{Binding SelectRoundCommand}" CommandParameter="2" />
         
-        <KeyBinding Gesture="F4"
+        <KeyBinding Gesture="F3"
                     Command="{Binding SelectRoundCommand}" CommandParameter="3" />
         
-        <KeyBinding Gesture="F5"
+        <KeyBinding Gesture="F4"
                     Command="{Binding SelectRoundCommand}" CommandParameter="4" />
         
-        <KeyBinding Gesture="F6"
+        <KeyBinding Gesture="F5"
                     Command="{Binding SelectRoundCommand}" CommandParameter="5" />
         
-        <KeyBinding Gesture="F7"
+        <KeyBinding Gesture="F6"
                     Command="{Binding SelectRoundCommand}" CommandParameter="6" />
         
-        <KeyBinding Gesture="F8"
+        <KeyBinding Gesture="F7"
                     Command="{Binding SelectRoundCommand}" CommandParameter="7" />
         
-        <KeyBinding Gesture="F9"
+        <KeyBinding Gesture="F8"
                     Command="{Binding SelectRoundCommand}" CommandParameter="8" />
         
-        <KeyBinding Gesture="F10"
+        <KeyBinding Gesture="F9"
                     Command="{Binding SelectRoundCommand}" CommandParameter="9" />
         
-        <KeyBinding Gesture="Q"
-                    Command="{Binding SelectLapCommand}" CommandParameter="0" />
+        <KeyBinding Gesture="F10"
+                    Command="{Binding SelectRoundCommand}" CommandParameter="10" />
         
-        <KeyBinding Gesture="W"
+        <KeyBinding Gesture="Q"
                     Command="{Binding SelectLapCommand}" CommandParameter="1" />
         
-        <KeyBinding Gesture="E"
+        <KeyBinding Gesture="W"
                     Command="{Binding SelectLapCommand}" CommandParameter="2" />
         
-        <KeyBinding Gesture="R"
+        <KeyBinding Gesture="E"
                     Command="{Binding SelectLapCommand}" CommandParameter="3" />
         
-        <KeyBinding Gesture="T"
+        <KeyBinding Gesture="R"
                     Command="{Binding SelectLapCommand}" CommandParameter="4" />
         
-        <KeyBinding Gesture="Y"
+        <KeyBinding Gesture="T"
                     Command="{Binding SelectLapCommand}" CommandParameter="5" />
+        
+        <KeyBinding Gesture="Y"
+                    Command="{Binding SelectLapCommand}" CommandParameter="6" />
         
         <KeyBinding Gesture="A"
                     Command="{Binding SelectCornerCommand}" CommandParameter="1" />
@@ -441,13 +441,13 @@
                             <TextBlock Text="CORNERS" Classes="label-text"/>
                             <StackPanel Orientation="Horizontal">
                                 <RadioButton Content="1C" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="1" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=1, Mode=OneWay}" />
-                                <RadioButton Content="2C" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="2" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=2, Mode=OneWay}" />
-                                <RadioButton Content="3C" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="3" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=3, Mode=OneWay}" />
-                                <RadioButton Content="4C" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="4" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=4, Mode=OneWay}" />
-                                <RadioButton Content="1cen" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="5" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=5, Mode=OneWay}" />
-                                <RadioButton Content="2cen" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="6" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=6, Mode=OneWay}" />
-                                <RadioButton Content="Home" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="0" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=0, Mode=OneWay}" />
-                                <RadioButton Content="Back" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="7" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=7, Mode=OneWay}" />
+                                <RadioButton Content="1Cen" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="3" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=2, Mode=OneWay}" />
+                                <RadioButton Content="2C" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="5" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=3, Mode=OneWay}" />
+                                <RadioButton Content="Back" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="7" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=4, Mode=OneWay}" />
+                                <RadioButton Content="3C" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="2" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=5, Mode=OneWay}" />
+                                <RadioButton Content="2Cen" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="6" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=6, Mode=OneWay}" />
+                                <RadioButton Content="4C" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="4" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=0, Mode=OneWay}" />
+                                <RadioButton Content="Home" Classes="radio-control" GroupName="Corners" Command="{Binding SelectCornerCommand}" CommandParameter="0" IsChecked="{Binding SelectedCorner, Converter={StaticResource IntMatchConverter}, ConverterParameter=7, Mode=OneWay}" />
                             </StackPanel>
                         </StackPanel>
 
@@ -497,11 +497,29 @@
 
                     <Grid Grid.Column="0">
                         <Grid Grid.Row="0" ColumnDefinitions="*, 20, *">
-                            <Border Grid.Column="0" Background="Black" BorderBrush="#444444" BorderThickness="1">
-                                <TextBlock Text="Video 1" Foreground="#666666" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Border Grid.Column="0" Background="White" BorderBrush="#444444" BorderThickness="1">
+                                <TextBlock Text="" Foreground="#666666" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
-                            <Border Grid.Column="2" Background="Black" BorderBrush="#444444" BorderThickness="1">
-                                <TextBlock Text="Video 2" Foreground="#666666" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            <Border Grid.Column="2" Background="White" BorderBrush="#444444" BorderThickness="1">
+                                <TextBox Text="{Binding CornerData}" 
+                                         FontFamily="Consolas, Courier New, Monospace"
+                                         Foreground="#666666"
+                                         IsReadOnly="True"
+                                         HorizontalAlignment="Stretch" 
+                                         VerticalAlignment="Stretch"
+                                         TextWrapping="Wrap"
+                                         AcceptsReturn="True"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                         Background="Transparent">
+
+                                    <TextBox.Resources>
+                                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent"/>
+                                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent"/>
+                                        <SolidColorBrush x:Key="TextControlBackgroundReadOnly" Color="Transparent"/>
+                                    </TextBox.Resources>
+
+                                </TextBox>
                             </Border>
                         </Grid>
                     </Grid>
@@ -519,7 +537,7 @@
                         
                         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Left" Spacing="5">
                             <TextBlock Text="● REC" Foreground="Red" FontSize="24" FontWeight="Bold" IsVisible="{Binding IsRecording}"/>
-                            <TextBlock Text="00:00:00" Foreground="Red" FontSize="24" FontWeight="Bold" IsVisible="{Binding IsRecording}"/>
+                            <TextBlock Text="{Binding RecordingElapsed, FallbackValue='00:00:00.00'}" Foreground="Red" FontSize="24" FontWeight="Bold" IsVisible="{Binding IsRecording}"/>
                         </StackPanel>
                         
                         <Viewbox Grid.Row="3" Margin="0,20,0,20" HorizontalAlignment="Left">

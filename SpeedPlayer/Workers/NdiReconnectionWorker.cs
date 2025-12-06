@@ -32,7 +32,8 @@ public class NdiReconnectionWorker : BackgroundService
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _logger.LogInformation("NDI 재연결 워커가 시작되었습니다.");
-
+        _ndiSourceFinder.Initialize();
+        
         while (!stoppingToken.IsCancellationRequested)
         {
             try
