@@ -69,11 +69,14 @@ public sealed class CommandDrivenCore : IAsyncDisposable
                         continue;
                     }
 
+                    _logger.LogInformation("start command execute {Command}", cmd);
                     await _backend.Execute(cmd);
 
                     var newState = _backend.GetState();
                     PublishState(newState.ToSnapshot());
                     PublishResult(cmd, ControlResult.Ok());
+
+                    _logger.LogInformation("done command execute {Command}", cmd);
                 }
             }
             catch (Exception e)

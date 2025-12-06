@@ -50,4 +50,11 @@ public enum ControlCommandId
     [EnumMember] SelectDate = 54,
     [EnumMember] PlayerExit = 55,
     [EnumMember] SystemShutdown = 56,
+    
+    [EnumMember] ResetGame = 100,       // 경기 리셋 (날짜 정보 포함)
+    [EnumMember] StartGame = 101,       // 경기 시작 (타이머 시작)
+    [EnumMember] UpdateLapText = 102,   // 랩타임 갱신
+    [EnumMember] UpdateLast200m = 103,  // 결승선 통과 (200m 기록)
+    
+    [EnumMember] CornetData = 110,
 }

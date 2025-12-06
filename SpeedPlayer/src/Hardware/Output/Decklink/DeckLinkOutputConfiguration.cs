@@ -19,7 +19,6 @@ public class DeckLinkOutputConfiguration
     /// 디스플레이 모드
     /// </summary>
     public DeckLinkNative.DisplayModeEnum DisplayMode { get; set; }
-        = DeckLinkNative.DisplayModeEnum.Mode1080p50;
 
     /// <summary>
     /// 픽셀 포맷
@@ -35,5 +34,5 @@ public class DeckLinkOutputConfiguration
     /// <summary>
     /// 프레임이 없을 때 마지막 프레임 반복 여부
     /// </summary>
-    public bool RepeatLastFrameOnStarvation { get; set; } = true;
+    public bool RepeatLastFrameOnStarvation { get; set; } = false;
 }

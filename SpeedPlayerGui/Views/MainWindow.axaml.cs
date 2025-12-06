@@ -29,6 +29,11 @@ public partial class MainWindow : Window
 
         // ✅ X 버튼(창 닫기)도 동일하게 확인창 띄우기
         Closing += MainWindow_OnClosing;
+        
+        this.Opened += (_, _) =>
+        {
+            this.Focus(); // 최상위 Window에 포커스
+        };
     }
 
     private async void MainWindow_OnClosing(object? sender, WindowClosingEventArgs e)

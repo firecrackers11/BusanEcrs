@@ -13,8 +13,125 @@
         TransparencyLevelHint="Transparent"
         ExtendClientAreaToDecorationsHint="True"
         SystemDecorations="None"
-        CanResize="False">
+        CanResize="False"
+        Focusable="True">
 
+    <Window.KeyBindings>
+        <KeyBinding Gesture="F1"
+                    Command="{Binding SelectRoundCommand}" CommandParameter="0" />
+        
+        <KeyBinding Gesture="F2"
+                    Command="{Binding SelectRoundCommand}" CommandParameter="1" />
+        
+        <KeyBinding Gesture="F3"
+                    Command="{Binding SelectRoundCommand}" CommandParameter="2" />
+        
+        <KeyBinding Gesture="F4"
+                    Command="{Binding SelectRoundCommand}" CommandParameter="3" />
+        
+        <KeyBinding Gesture="F5"
+                    Command="{Binding SelectRoundCommand}" CommandParameter="4" />
+        
+        <KeyBinding Gesture="F6"
+                    Command="{Binding SelectRoundCommand}" CommandParameter="5" />
+        
+        <KeyBinding Gesture="F7"
+                    Command="{Binding SelectRoundCommand}" CommandParameter="6" />
+        
+        <KeyBinding Gesture="F8"
+                    Command="{Binding SelectRoundCommand}" CommandParameter="7" />
+        
+        <KeyBinding Gesture="F9"
+                    Command="{Binding SelectRoundCommand}" CommandParameter="8" />
+        
+        <KeyBinding Gesture="F10"
+                    Command="{Binding SelectRoundCommand}" CommandParameter="9" />
+        
+        <KeyBinding Gesture="Q"
+                    Command="{Binding SelectLapCommand}" CommandParameter="0" />
+        
+        <KeyBinding Gesture="W"
+                    Command="{Binding SelectLapCommand}" CommandParameter="1" />
+        
+        <KeyBinding Gesture="E"
+                    Command="{Binding SelectLapCommand}" CommandParameter="2" />
+        
+        <KeyBinding Gesture="R"
+                    Command="{Binding SelectLapCommand}" CommandParameter="3" />
+        
+        <KeyBinding Gesture="T"
+                    Command="{Binding SelectLapCommand}" CommandParameter="4" />
+        
+        <KeyBinding Gesture="Y"
+                    Command="{Binding SelectLapCommand}" CommandParameter="5" />
+        
+        <KeyBinding Gesture="A"
+                    Command="{Binding SelectCornerCommand}" CommandParameter="1" />
+        
+        <KeyBinding Gesture="S"
+                    Command="{Binding SelectCornerCommand}" CommandParameter="2" />
+        
+        <KeyBinding Gesture="D"
+                    Command="{Binding SelectCornerCommand}" CommandParameter="3" />
+        
+        <KeyBinding Gesture="F"
+                    Command="{Binding SelectCornerCommand}" CommandParameter="4" />
+        
+        <KeyBinding Gesture="G"
+                    Command="{Binding SelectCornerCommand}" CommandParameter="5" />
+        
+        <KeyBinding Gesture="H"
+                    Command="{Binding SelectCornerCommand}" CommandParameter="6" />
+        
+        <KeyBinding Gesture="J"
+                    Command="{Binding SelectCornerCommand}" CommandParameter="7" />
+        
+        <KeyBinding Gesture="K"
+                    Command="{Binding SelectCornerCommand}" CommandParameter="0" />
+        
+        <KeyBinding Gesture="Z"
+                    Command="{Binding SelectCameraCommand}" CommandParameter="0" />
+        
+        <KeyBinding Gesture="X"
+                    Command="{Binding SelectCameraCommand}" CommandParameter="1" />
+        
+        <KeyBinding Gesture="C"
+                    Command="{Binding SelectCameraCommand}" CommandParameter="2" />
+        
+        <KeyBinding Gesture="V"
+                    Command="{Binding SelectCameraCommand}" CommandParameter="3" /> 
+        
+        <KeyBinding Gesture="V"
+                    Command="{Binding AllCameraCommand}" />
+        
+        <KeyBinding Gesture="X"
+                    Command="{Binding MarkInCommand}" />
+        
+        <KeyBinding Gesture="V"
+                    Command="{Binding MarkOutCommand}" />
+        
+        <KeyBinding Gesture="K"
+                    Command="{Binding MarkClearCommand}" />
+        
+        <KeyBinding Gesture="N"
+                    Command="{Binding PlayCommand}" />
+        
+        <KeyBinding Gesture="M"
+                    Command="{Binding PauseCommand}" />
+        
+        <KeyBinding Gesture="Left"
+                    Command="{Binding StepBackwardCommand}" />
+        
+        <KeyBinding Gesture="Right"
+                    Command="{Binding StepForwardCommand}" />
+        
+        <KeyBinding Gesture="Up"
+                    Command="{Binding FastForwardCommand}" />
+        
+        <KeyBinding Gesture="Down"
+                    Command="{Binding FastBackwardCommand}" />
+    </Window.KeyBindings>
+    
     <Window.Styles>
         <Style Selector="TextBlock.label-text">
             <Setter Property="Foreground" Value="#AAAAAA" />

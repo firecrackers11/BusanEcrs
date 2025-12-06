@@ -8,11 +8,16 @@ namespace SpeedPlayer.Core.Models;
 /// </summary>
 public class SystemState
 {
+    private bool _isFirstCorner = true;
+    private int _prevCorner;
+    private bool _gameEnd = false;
+
     public SystemMode CurrentMode { get; set; }
     public DateTime LastModeChangeAt { get; set; }
     public Dictionary<int, ChannelStatus> Channels { get; set; } = new();
     public bool IsRecording { get; set; }
     public DateTime Timestamp { get; set; }
+    public DateTime RecordingStartTime { get; set; }
 
     public bool IsPlaying { get; set; }
     public bool IsPaused { get; set; }
@@ -22,6 +27,12 @@ public class SystemState
     public int SelectedLap { get; set; }
     public int SelectedCorner { get; set; }
     public int SelectedPlayer { get; set; }
+
+    public int LapInRacing { get; private set; }
+    public int CornerInRacing { get; private set; }
+
+    public Dictionary<int, int> RecordingIndexPerRound { get; set; } = new();
+    public List<(int lap, int corner, long time)> CornetData = new();
 
     public SystemState()
     {
@@ -45,7 +56,7 @@ public class SystemState
             TotalTime = this.TotalTime,
             // ★ 복잡한 로직 처리 (Dictionary -> Int Bitmask)
             // Channels 딕셔너리를 뒤져서 비트마스크를 즉석에서 계산합니다.
-            SelectedCamera = CalculateCameraBitmask()
+            SelectedCamera = CalculateCameraBitmask(),
         };
     }
 
@@ -62,6 +73,58 @@ public class SystemState
                 if (shift >= 0) mask |= (1 << shift);
             }
         }
+
         return mask;
+    }
+
+    public void InitCornerData()
+    {
+        CornerInRacing = 0;
+        LapInRacing = 0;
+    }
+
+    public bool UpdateCornerAndLap(int corner)
+    {
+        if (_isFirstCorner)
+        {
+            if (corner == (int)Corner.C1)
+            {
+                _isFirstCorner = false;
+                CornerInRacing = corner;
+                return true;
+            }
+            else
+                return false;
+        }
+        else if (_gameEnd == false)
+        {
+            UpdateLap(corner);
+            if (_gameEnd) return false;
+            CornerInRacing = corner;
+            return true;
+        }
+        else
+            return false;
+    }
+    
+    private void UpdateLap(int corner)
+    {
+        if (!_isFirstCorner && _prevCorner == (int)Corner.Home && corner == (int)Corner.C1)
+        {
+            var lap = LapInRacing;
+            lap++;
+            if (lap >= 5)
+            {
+                _gameEnd = true;
+                _prevCorner = corner;
+                return;
+            }
+            else
+            {
+                LapInRacing = lap;
+            }
+        }
+
+        _prevCorner = corner;
     }
 }

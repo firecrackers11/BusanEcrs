@@ -64,6 +64,7 @@ public class NdiReconnectionWorker : BackgroundService
 
         if (disconnectedChannels.Count == 0)
         {
+            await Task.Delay(1, token);
             // 모든 채널이 정상이면 스캔하지 않고 대기
             return;
         }
@@ -106,5 +107,7 @@ public class NdiReconnectionWorker : BackgroundService
                 _logger.LogTrace("소스 '{SrcName}'를 아직 찾을 수 없습니다.", targetSourceName);
             }
         }
+
+        await Task.Delay(5000, token);
     }
 }

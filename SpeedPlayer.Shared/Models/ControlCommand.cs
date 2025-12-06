@@ -31,18 +31,24 @@ public record class ControlCommand
     [ProtoMember(5)]
     public long Timestamp { get; init; }
 
+    [DataMember(Order = 6)]
+    [ProtoMember(6)]
+    public string TextData { get; init; } = "";
+
     public ControlCommand() { }
 
     public ControlCommand(
         ControlCommandId commandId,
         int intValue = 0,
         double doubleValue = 0,
-        string senderId = "")
+        string senderId = "",
+        string textData = "") // 생성자 파라미터 추가
     {
         CommandId = commandId;
         IntValue = intValue;
         DoubleValue = doubleValue;
         SenderId = senderId;
+        TextData = textData;
         Timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     }
 }

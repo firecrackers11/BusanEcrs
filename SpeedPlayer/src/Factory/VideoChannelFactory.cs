@@ -9,10 +9,12 @@ namespace SpeedPlayer.Factory;
 
 public class VideoChannelFactory
 {
+    private readonly ILogger<VideoChannelFactory> _logger;
     private readonly IServiceProvider _sp;
 
-    public VideoChannelFactory(IServiceProvider sp)
+    public VideoChannelFactory(ILogger<VideoChannelFactory> logger, IServiceProvider sp)
     {
+        _logger = logger;
         _sp = sp;
     }
 
@@ -21,9 +23,14 @@ public class VideoChannelFactory
         var videoFilePlayer = ActivatorUtilities.CreateInstance<VideoFilePlayer>(_sp);
         var ndiReceiver = ActivatorUtilities.CreateInstance<NdiReceiver>(_sp);
 
-        var decklinkMode = channelProfile.FrameRate.IsApprox(50)
-            ? DeckLinkNative.DisplayModeEnum.Mode1080p50
-            : DeckLinkNative.DisplayModeEnum.Mode1080p5994;
+        //
+        //    var decklinkMode = channelProfile.FrameRate.IsApprox(50)
+        //        ? DeckLinkNative.DisplayModeEnum.Mode1080p50
+        //        : DeckLinkNative.DisplayModeEnum.Mode1080p5994;
+
+        var decklinkMode = DeckLinkNative.DisplayModeEnum.Mode1080p5994;
+        _logger.LogInformation($"Video channel decklinkmode: {decklinkMode}");
+        
         var decklinkConfig = new DeckLinkOutputConfiguration
         {
             DeviceName = channelProfile.OutputDeviceName,

@@ -4,6 +4,7 @@ using SpeedPlayer.Core.Models;
 using SpeedPlayer.Core.Interfaces;
 using System;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -37,7 +38,7 @@ public class NdiReceiver : IVideoSource, IDisposable
         // NDI는 1080p UYVY 포맷을 사용
         _memoryPool = new FrameBuffer(_maxBufferSize * 2, 1920 * 1080 * 2);
     }
-
+    
     public bool Connect(NdiNative.Source source)
     {
         Stop();
@@ -64,7 +65,6 @@ public class NdiReceiver : IVideoSource, IDisposable
             _isRunning = true;
             _cts = new CancellationTokenSource();
             _receiveTask = Task.Run(() => ReceiveLoop(_cts.Token));
-
             _logger.LogInformation("NDI 연결 성공: {Name}", source.Name);
             return true;
         }
@@ -98,7 +98,6 @@ public class NdiReceiver : IVideoSource, IDisposable
     }
 
     // --- 백그라운드 수신 루프 ---
-
     private void ReceiveLoop(CancellationToken token)
     {
         var videoFrame = new NdiNative.VideoFrameV2();
@@ -132,14 +131,16 @@ public class NdiReceiver : IVideoSource, IDisposable
             else if (frameType == NdiNative.FrameType.Error)
             {
                 // 연결 끊김 등 처리
-                Task.Delay(100).Wait();
+                //Task.Delay(1, token).Wait(token);
             }
+
+            Task.Delay(1, token).Wait(token);
         }
     }
-
+    
     private void ProcessVideoFrame(ref NdiNative.VideoFrameV2 ndiFrame)
     {
-        // 1. 빈 버퍼 가져오기
+        // 1. 빈 버퍼 가져오기    
         var buffer = _memoryPool.GetNextFrameForDecoding();
         if (buffer == null) return; // 버퍼 꽉 참 (드롭)
 

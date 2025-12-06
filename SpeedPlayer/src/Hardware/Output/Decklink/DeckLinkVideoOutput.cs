@@ -107,7 +107,7 @@ public class DeckLinkVideoOutput : IVideoOutput
             {
                 deviceInfo = _deviceFactory.FindDeviceByIndex(_config.DeviceIndex.Value);
             }
-
+            
             if (deviceInfo == null)
             {
                 throw new InvalidOperationException(
@@ -125,20 +125,27 @@ public class DeckLinkVideoOutput : IVideoOutput
                     $"Channel {ChannelNumber}: Failed to get output interface");
             }
 
+            _displayModeInfo.Width = 1920;
+            _displayModeInfo.Height = 1080;
+            _displayModeInfo.FrameDuration = 1001;
+            _displayModeInfo.TimeScale = 60000;
+            _displayModeInfo.RowBytes = 1920 * 2;
+            
             // 3. 출력 초기화
             var result = DeckLinkNative.DeckLink_InitializeOutput(
                 _outputHandle,
-                _config.DisplayMode,
+                DeckLinkNative.DisplayModeEnum.Mode1080p5994,
+                //_config.DisplayMode,
                 _config.PixelFormat,
                 out _displayModeInfo);
-
+            
             if (result != DeckLinkNative.DeckLinkResult.Ok)
             {
                 throw new InvalidOperationException(
                     $"Channel {ChannelNumber}: Failed to initialize output: {result}. " +
                     $"Error: {DeckLinkNative.GetLastErrorMessage()}");
             }
-
+            
             _logger.LogInformation(
                 "Channel {Channel}: Display mode: {Width}x{Height}, " +
                 "FrameDuration: {Duration}, TimeScale: {Scale}",
@@ -147,9 +154,9 @@ public class DeckLinkVideoOutput : IVideoOutput
 
             // 4. 콜백 설정
             SetupCallbacks();
-
+            
             // 5. 비디오 출력 활성화
-            result = DeckLinkNative.DeckLink_EnableVideoOutput(_outputHandle);
+            result = DeckLinkNative.DeckLink_EnableVideoOutput(_outputHandle, DeckLinkNative.DisplayModeEnum.Mode1080p5994);
             if (result != DeckLinkNative.DeckLinkResult.Ok)
             {
                 throw new InvalidOperationException(
@@ -160,17 +167,15 @@ public class DeckLinkVideoOutput : IVideoOutput
             CreateFramePool();
 
             // 7. 스케줄된 재생 시작
-
             result = DeckLinkNative.DeckLink_StartScheduledPlayback(
-                _outputHandle, 0, _displayModeInfo.TimeScale, 1.0);
+                _outputHandle, 0, 60000, 1.0); //_displayModeInfo.TimeScale, 1.0);
 
             if (result != DeckLinkNative.DeckLinkResult.Ok)
             {
                 throw new InvalidOperationException(
                     $"Channel {ChannelNumber}: Failed to start playback: {result}");
             }
-
-
+            
             _isInitialized = true;
             _isOutputEnabled = true;
             _currentFrameTime = 0;

@@ -16,6 +16,8 @@ using Microsoft.Extensions.DependencyInjection;
 using ProtoBuf.Grpc;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using SpeedPlayer.Workers;
+using SpeedPlayer.Hardware.TextOverlayMachine;
+using SpeedPlayer.Hardware.ConerDataMachine;
 
 FFmpegInitializer.Initialize();
 
@@ -43,6 +45,10 @@ builder.Services.AddSingleton<CommandDrivenCore>();
 builder.Services.AddSingleton<RemoteServiceImpl>();
 builder.Services.AddSingleton<ServerGuiAdapter>();
 builder.Services.AddSingleton<EncoderServiceImpl>();
+//builder.Services.AddSingleton<TextOverlayAdapter>();
+//builder.Services.AddSingleton<TextOverlayMachineCommunication>();
+builder.Services.AddSingleton<CornerDataController>();
+builder.Services.AddSingleton<CornerDataAdapter>();
 
 // Worker 서비스 등록
 builder.Services.AddHostedService<SystemBootstrapper>();

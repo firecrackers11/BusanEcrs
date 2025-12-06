@@ -272,7 +272,7 @@ public unsafe class VideoStreamDecoder : IDisposable
             return true;
         }
     }
-
+    
     /// <summary>
     /// 특정 시간으로 시크
     /// </summary>
@@ -282,6 +282,15 @@ public unsafe class VideoStreamDecoder : IDisposable
         {
             if (_formatContext == null || _codecContext == null)
                 return false;
+
+            // [추가됨] 요청한 시간이 전체 길이보다 크거나 같으면 시도하지 않음
+            // (음수 시간 요청도 방지)
+            if (seconds < 0 || seconds >= Duration)
+            {
+                _logger?.LogWarning("SeekToTime skipped: Request {Seconds}s is out of bounds (Duration: {Duration}s)", 
+                    seconds, Duration);
+                return false;
+            }
 
             ffmpeg.av_frame_unref(_frame);
             ffmpeg.avcodec_flush_buffers(_codecContext);
@@ -309,13 +318,21 @@ public unsafe class VideoStreamDecoder : IDisposable
             if (_formatContext == null || _codecContext == null)
                 return false;
 
+            // [추가됨] 요청한 프레임이 전체 프레임 수보다 크거나 같으면 시도하지 않음
+            if (frameNumber < 0 || frameNumber >= TotalFrames)
+            {
+                _logger?.LogWarning("SeekToFrame skipped: Request {Frame} is out of bounds (TotalFrames: {TotalFrames})", 
+                    frameNumber, TotalFrames);
+                return false;
+            }
+
             ffmpeg.av_frame_unref(_frame);
             ffmpeg.avcodec_flush_buffers(_codecContext);
 
             var stream = _formatContext->streams[_streamIndex];
             long targetTimestamp;
 
-            // 59.94fps 특별 처리
+            // 59.94fps 특별 처리 (기존 로직 유지)
             if (Math.Abs(FrameRate - 59.94) < 0.1)
             {
                 var timeInSeconds = frameNumber / 59.94;
@@ -323,7 +340,13 @@ public unsafe class VideoStreamDecoder : IDisposable
             }
             else
             {
-                targetTimestamp = ffmpeg.av_rescale(
+                // [수정 권장] 기존 로직이 복잡하여 FFmpeg 공식 리스케일링 함수 사용 권장
+                // targetTimestamp = ffmpeg.av_rescale_q(frameNumber, 
+                //     ffmpeg.av_make_q(stream->avg_frame_rate.den, stream->avg_frame_rate.num), 
+                //     stream->time_base);
+                
+                // 기존 로직 유지
+                 targetTimestamp = ffmpeg.av_rescale(
                     frameNumber, 
                     stream->time_base.den, 
                     stream->time_base.num * stream->codecpar->framerate.num);
@@ -339,14 +362,16 @@ public unsafe class VideoStreamDecoder : IDisposable
 
             if (result < 0)
             {
-                _logger?.LogError("Seek failed to frame: {Frame}, error: {Error}", frameNumber, result);
+                // 실패 시 로그에 타임스탬프 정보 추가 (디버깅용)
+                _logger?.LogError("Seek failed to frame: {Frame}/{TotalFrame} (TS: {Timestamp}), error: {Error}", 
+                    frameNumber, TotalFrames, targetTimestamp, result);
                 return false;
             }
 
             return true;
         }
     }
-
+    
     /// <summary>
     /// 줌 영역 설정
     /// </summary>
