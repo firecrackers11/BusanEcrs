@@ -74,7 +74,7 @@ public class VideoFilePlayer : IVideoSource, IDisposable
                 }
 
                 // 2. 새 디코더 생성
-                _decoder = new VideoStreamDecoder(_logger, useHardwareDecoder: true);
+                _decoder = new VideoStreamDecoder(_logger, useHardwareDecoder: false);
 
                 if (!_decoder.Open(filePath, _zoomFactor, _cropX, _cropY))
                 {
