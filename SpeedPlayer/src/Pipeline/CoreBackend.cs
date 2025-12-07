@@ -236,7 +236,10 @@ public sealed class CoreBackend : ICoreBackend
             case ControlCommandId.CornetData:
             {
                 var cornerData = cmd.IntValue;
-                var elapsedTime = DateTime.Now - _state.RecordingStartTime;
+                var ts = DateTime.Now - _state.RecordingStartTime;
+
+                // 예: "05.30.12" (분.초.1/100초)
+                var elapsedTime = $"{(int)ts.TotalMinutes:D2}:{ts.Seconds:D2}.{ts.Milliseconds:D2}";
                 if (_state.UpdateCornerAndLap(cornerData))
                 {
                     var lap = _state.LapInRacing;
@@ -436,76 +439,79 @@ public sealed class CoreBackend : ICoreBackend
         // 실패 시 빈 리스트 반환
         return (new List<(int, string)>(), new List<string>());
     }
-    
+
     // 코너 데이터 파싱 로직 (다중 파일 병합 및 중복 처리)
-    private async Task LoadCornerDataAsync(List<string> filePaths)
+private async Task LoadCornerDataAsync(List<string> filePaths)
+{
+    if (filePaths == null || filePaths.Count == 0)
     {
-        if (filePaths == null || filePaths.Count == 0)
-        {
-            _logger.LogWarning("No valid corner data files found. Proceeding with video only.");
-            return;
-        }
-
-        _state.CornerData.Clear();
-
-        // 중복 체크를 위한 HashSet (Lap, Corner)
-        var processedKeys = new HashSet<(int, int)>();
-
-        foreach (var filePath in filePaths)
-        {
-            if (!File.Exists(filePath)) continue;
-
-            try
-            {
-                var lines = await File.ReadAllLinesAsync(filePath);
-
-                foreach (var line in lines)
-                {
-                    if (string.IsNullOrWhiteSpace(line)) continue;
-
-                    // 1. 태그 제거 로직
-                    // 예: "0,0,00:00.05" -> "0,0,00:00.05"
-                    var cleanLine = line;
-                    int bracketIndex = line.IndexOf(']');
-                    if (bracketIndex >= 0)
-                    {
-                        cleanLine = line.Substring(bracketIndex + 1).Trim();
-                    }
-
-                    var parts = cleanLine.Split(',');
-
-                    // 데이터 파싱 및 유효성 검사
-                    if (parts.Length >= 3 &&
-                        int.TryParse(parts[0], out int lap) &&
-                        int.TryParse(parts[1], out int corner) &&
-                        TimeSpan.TryParseExact(parts[2].Trim(), @"mm\:ss\.ff", CultureInfo.InvariantCulture,
-                            TimeSpanStyles.None, out TimeSpan ts))
-                    {
-                        // 2. 중복 검사: 이미 등록된 (lap, corner) 조합이면 무시 (처음 것 유지)
-                        if (!processedKeys.Contains((lap, corner)))
-                        {
-                            processedKeys.Add((lap, corner));
-                            _state.CornerData.Add((lap, corner, (long)ts.TotalMilliseconds));
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, $"Failed to parse corner data file: {filePath}");
-            }
-        }
-
-        // (선택사항) 보기 좋게 정렬: Lap 오름차순 -> Corner 오름차순
-        _state.CornerData.Sort((a, b) =>
-        {
-            int ret = a.lap.CompareTo(b.lap);
-            return ret != 0 ? ret : a.corner.CompareTo(b.corner);
-        });
-
-        _logger.LogInformation(
-            $"Corner Data Merged & Loaded: {_state.CornerData.Count} points from {filePaths.Count} files.");
+        _logger.LogWarning("No valid corner data files found. Proceeding with video only.");
+        return;
     }
+
+    _state.CornerData.Clear();
+
+    // 중복 체크를 위한 HashSet (Lap, Corner)
+    var processedKeys = new HashSet<(int, int)>();
+
+    foreach (var filePath in filePaths)
+    {
+        if (!File.Exists(filePath)) continue;
+
+        try
+        {
+            var lines = await File.ReadAllLinesAsync(filePath);
+
+            foreach (var line in lines)
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+
+                // 1. 태그 제거 로직 (예: "[TAG]0,5,00:01.163" -> "0,5,00:01.163")
+                var cleanLine = line;
+                int bracketIndex = line.IndexOf(']');
+                if (bracketIndex >= 0)
+                {
+                    cleanLine = line[(bracketIndex + 1)..].Trim();
+                }
+
+                var parts = cleanLine.Split(',');
+                if (parts.Length < 3) continue;
+
+                if (!int.TryParse(parts[0], out int lap))   continue;
+                if (!int.TryParse(parts[1], out int corner)) continue;
+
+                var timePart = parts[2];
+
+                // ★ 여기서 파일 포맷 "mm:ss.fff"에 맞게 직접 파싱
+                if (!TryParseCornerTime(timePart, out long ms))
+                    continue;
+
+                // 2. 중복 검사: 이미 등록된 (lap, corner) 조합이면 무시 (처음 것 유지)
+                var key = (lap, corner);
+                if (processedKeys.Contains(key))
+                    continue;
+
+                processedKeys.Add(key);
+                _state.CornerData.Add((lap, corner, ms));
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, $"Failed to parse corner data file: {filePath}");
+        }
+    }
+
+    // 보기 좋게 정렬: Lap 오름차순 -> Corner 오름차순
+    _state.CornerData.Sort((a, b) =>
+    {
+        int ret = a.lap.CompareTo(b.lap);
+        return ret != 0 ? ret : a.corner.CompareTo(b.corner);
+    });
+
+    _logger.LogInformation(
+        $"Corner Data Merged & Loaded: {_state.CornerData.Count} points from {filePaths.Count} files.");
+}
+
 
     private void Seek(int lap, int corner)
     {
@@ -521,4 +527,53 @@ public sealed class CoreBackend : ICoreBackend
             _player.Seek(SelectedChannelNumbers(), time);
         }        
     }
+    
+    private static bool TryParseCornerTime(string raw, out long totalMilliseconds)
+    {
+        totalMilliseconds = 0;
+
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
+
+        raw = raw.Trim(); // "00:01.163" 같은 문자열
+
+        // "mm:ss.fff" 를 직접 파싱
+        // 1) 분/초 분리
+        var mainAndMs = raw.Split('.');
+        if (mainAndMs.Length == 0 || mainAndMs.Length > 2)
+            return false;
+
+        var mmss = mainAndMs[0].Split(':');
+        if (mmss.Length != 2)
+            return false;
+
+        if (!int.TryParse(mmss[0], out int minutes))
+            return false;
+        if (!int.TryParse(mmss[1], out int seconds))
+            return false;
+
+        int milliseconds = 0;
+        if (mainAndMs.Length == 2 && !string.IsNullOrWhiteSpace(mainAndMs[1]))
+        {
+            var msPart = mainAndMs[1].Trim();
+
+            // "1" -> "10", "16" -> "16", "163" -> "163" 처럼
+            // 자리수가 1~3개일 수 있으니 맞춰줍니다.
+            if (msPart.Length == 1)
+                msPart += "0";       // "1" -> "10" (100ms로 보고 싶으면 "00"를 더하거나 로직 수정)
+            else if (msPart.Length > 3)
+                msPart = msPart[..3]; // 3자리 이상이면 앞 3자리만
+
+            if (!int.TryParse(msPart, out milliseconds))
+                return false;
+        }
+
+        totalMilliseconds =
+            (long)minutes * 60_000L +
+            (long)seconds * 1_000L +
+            (long)milliseconds;
+
+        return true;
+    }
+
 }
