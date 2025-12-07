@@ -51,8 +51,8 @@ builder.Services.AddSingleton<CommandDrivenCore>();
 builder.Services.AddSingleton<RemoteServiceImpl>();
 builder.Services.AddSingleton<ServerGuiAdapter>();
 builder.Services.AddSingleton<EncoderServiceImpl>();
-//builder.Services.AddSingleton<TextOverlayAdapter>();
-//builder.Services.AddSingleton<TextOverlayMachineCommunication>();
+builder.Services.AddSingleton<TextOverlayAdapter>();
+builder.Services.AddSingleton<TextOverlayMachineCommunication>();
 builder.Services.AddSingleton<CornerDataController>();
 builder.Services.AddSingleton<CornerDataAdapter>();
 

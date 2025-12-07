@@ -92,6 +92,7 @@ public sealed class CoreBackend : ICoreBackend
             {
                 if (_state.IsRecording) break;
                 
+                _state.CornerDataInRacing = "";
                 _state.IsRecording = true;
                 _state.InitCornerData();
                 _state.RecordingStartTime = DateTime.Now;
@@ -240,11 +241,14 @@ public sealed class CoreBackend : ICoreBackend
                 {
                     var lap = _state.LapInRacing;
                     var corner = _state.CornerInRacing;
+                    var textCornerData = $"{lap},{corner},{elapsedTime}";
+                    _state.CornerDataInRacing += textCornerData + "\n";
+                    
                     await EncoderServiceImpl.BroadcastCommandAsync(
                         new EncoderCommand
                         {
                             CommandType = EncoderCommand.Types.CommandType.UpdateCorner,
-                            TextData = $"{lap},{corner},{elapsedTime}"
+                            TextData = textCornerData
                         });
                 }
 
@@ -254,6 +258,7 @@ public sealed class CoreBackend : ICoreBackend
             // from text overlay machine
             case ControlCommandId.ResetGame:
                 _logger.LogInformation("reset game");
+                _state.CornerDataInRacing = "";
                 await EncoderServiceImpl.BroadcastCommandAsync(
                     new EncoderCommand
                     {

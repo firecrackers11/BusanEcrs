@@ -36,17 +36,24 @@ public sealed class CornerDataAdapter : IDisposable
 
     private void OnCornerDataReceived(int cornerIndex)
     {
-        return;
         // 예: cornerIndex = 1 (1코너)
         // ControlCommandId.CornetData (110) 사용
-        var cmd = new ControlCommand(ControlCommandId.CornetData)
+        try
         {
-            SenderId = "CornerData",
-            IntValue = cornerIndex // 정수형 데이터는 IntValue에 매핑
-        };
+            var cmd = new ControlCommand(ControlCommandId.CornetData)
+            {
+                SenderId = "CornerData",
+                IntValue = cornerIndex // 정수형 데이터는 IntValue에 매핑
+            };
 
-        // Core 파이프라인으로 명령 전송
-        _core.Enqueue(cmd);
+            // Core 파이프라인으로 명령 전송
+            _core.Enqueue(cmd);
+        }
+        catch (Exception e)
+        {
+            _logger.LogInformation("CornerData could not be received.");
+            // TODO. 로그를 추가해야한다
+        }
     }
 
     public void Dispose()

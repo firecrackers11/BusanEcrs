@@ -42,7 +42,8 @@ public class SystemBootstrapper : IHostedService
         CommandDrivenCore core,
         ICoreBackend backend,
         EncoderServiceImpl encoderService,
-        CornerDataAdapter cornerDataAdapter)
+        CornerDataAdapter cornerDataAdapter,
+        TextOverlayAdapter textOverlayAdapter)
     {
         _appConfig = appConfig.Value;
         _channelManager = channelManager;
@@ -54,7 +55,7 @@ public class SystemBootstrapper : IHostedService
         _backend = backend;
         _encoderService = encoderService;
         _cornerDataAdapter = cornerDataAdapter;
-        //_textOverlayAdapter = textOverlayAdapter;
+        _textOverlayAdapter = textOverlayAdapter;
     }
 
     public Task StartAsync(CancellationToken cancellationToken)
@@ -72,7 +73,7 @@ public class SystemBootstrapper : IHostedService
         _channelManager.StartAllOutputs();
 
         _cornerDataAdapter.Start();
-        //= _textOverlayAdapter.StartAsync();
+        _ = _textOverlayAdapter.StartAsync();
         _core.Start();
         
         _logger.LogInformation("시스템 초기화 완료. 송출 대기 중.");

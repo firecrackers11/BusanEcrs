@@ -174,21 +174,18 @@ public class TextOverlayMachineCommunication : IAsyncDisposable
 
     private (bool success, string text) IsResetSignal(string data)
     {
-        var match = Regex.Match(data, @"\d*/\d{2}/\d{2} \d{2}-\d{2}\b");
+        // 1. STX(02), ETX(03) 등 제어 문자 제거 (노이즈 제거)
+        string cleanData = Regex.Replace(data, @"[\x00-\x1F]", "").Trim(); 
+        // 결과 cleanData는 "03-05"가 됩니다.
+
+        // 2. 현재 데이터 포맷("숫자-숫자")에 맞는 정규식
+        // 예: "03-05" 를 잡기 위한 패턴 (\d{2}-\d{2})
+        var match = Regex.Match(cleanData, @"\d{2}-\d{2}");
+
         if (match.Success)
         {
-            if (match.Value.Contains('/'))
-            {
-                int slashIndex = match.Value.IndexOf('/');
-                if (slashIndex > 4)
-                {
-                    return (true, match.Value.Substring(slashIndex - 4));
-                }
-
-                return (false, match.Value);
-            }
-
-            return (false, data);
+            // 3. 현재 로직: 그냥 매칭된 값을 반환
+            return (true, match.Value);
         }
         else
         {
@@ -198,7 +195,10 @@ public class TextOverlayMachineCommunication : IAsyncDisposable
 
     private (bool success, string text) IsRaceStarted(string data)
     {
-        var match = Regex.Match(data, @"\b\d{2}:\d{2}.\d{2}\b");
+        //var match = Regex.Match(data, @"\b\d{2}:\d{2}.\d{2}\b");
+        // 수정 제안 (점을 문자로 인식하도록 \. 사용)
+        var match = Regex.Match(data, @"\b\d{2}:\d{2}\.\d{2}\b");
+        
         if (match.Success)
         {
             var value = match.Value.Trim();
