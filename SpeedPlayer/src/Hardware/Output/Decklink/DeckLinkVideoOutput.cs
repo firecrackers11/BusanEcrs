@@ -125,17 +125,32 @@ public class DeckLinkVideoOutput : IVideoOutput
                     $"Channel {ChannelNumber}: Failed to get output interface");
             }
 
+            var displayMode = _config.DisplayMode;
             _displayModeInfo.Width = 1920;
             _displayModeInfo.Height = 1080;
-            _displayModeInfo.FrameDuration = 1001;
-            _displayModeInfo.TimeScale = 60000;
+            if (displayMode == DeckLinkNative.DisplayModeEnum.Mode1080p50)
+            {
+                _displayModeInfo.FrameDuration = 1000;
+                _displayModeInfo.TimeScale = 50000;    
+            }
+            else if (displayMode == DeckLinkNative.DisplayModeEnum.Mode1080p5994)
+            {
+                _displayModeInfo.FrameDuration = 1001;
+                _displayModeInfo.TimeScale = 60000; 
+            }
+            else if (displayMode == DeckLinkNative.DisplayModeEnum.Mode1080i5994)
+            {
+                _displayModeInfo.FrameDuration = 1001;
+                _displayModeInfo.TimeScale = 60000; 
+            }
+            
             _displayModeInfo.RowBytes = 1920 * 2;
             
             // 3. 출력 초기화
             var result = DeckLinkNative.DeckLink_InitializeOutput(
                 _outputHandle,
-                DeckLinkNative.DisplayModeEnum.Mode1080p5994,
-                //_config.DisplayMode,
+                //DeckLinkNative.DisplayModeEnum.Mode1080p5994,
+                displayMode,
                 _config.PixelFormat,
                 out _displayModeInfo);
             
@@ -168,7 +183,7 @@ public class DeckLinkVideoOutput : IVideoOutput
 
             // 7. 스케줄된 재생 시작
             result = DeckLinkNative.DeckLink_StartScheduledPlayback(
-                _outputHandle, 0, 60000, 1.0); //_displayModeInfo.TimeScale, 1.0);
+                _outputHandle, 0, _displayModeInfo.TimeScale, 1.0);
 
             if (result != DeckLinkNative.DeckLinkResult.Ok)
             {

@@ -24,11 +24,11 @@ public class VideoChannelFactory
         var ndiReceiver = ActivatorUtilities.CreateInstance<NdiReceiver>(_sp);
 
         //
-        //    var decklinkMode = channelProfile.FrameRate.IsApprox(50)
-        //        ? DeckLinkNative.DisplayModeEnum.Mode1080p50
-        //        : DeckLinkNative.DisplayModeEnum.Mode1080p5994;
+        var decklinkMode = channelProfile.FrameRate.IsApprox(50)
+            ? DeckLinkNative.DisplayModeEnum.Mode1080p50
+            : DeckLinkNative.DisplayModeEnum.Mode1080p5994;
 
-        var decklinkMode = DeckLinkNative.DisplayModeEnum.Mode1080p5994;
+        //var decklinkMode = DeckLinkNative.DisplayModeEnum.Mode1080p5994;
         _logger.LogInformation($"Video channel decklinkmode: {decklinkMode}");
         
         var decklinkConfig = new DeckLinkOutputConfiguration

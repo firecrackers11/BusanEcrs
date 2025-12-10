@@ -92,10 +92,19 @@ public class SystemState
         return mask;
     }
 
-    public void InitCornerData()
+    private void ResetRaceState()
     {
+        _isFirstCorner = true;
+        _gameEnd = false;
+        _prevCorner = -1;
         CornerInRacing = 0;
         LapInRacing = 0;
+        CornerDataInRacing = "";
+    }
+    
+    public void InitCornerData()
+    {
+        ResetRaceState();
     }
 
     public bool UpdateCornerAndLap(int corner)

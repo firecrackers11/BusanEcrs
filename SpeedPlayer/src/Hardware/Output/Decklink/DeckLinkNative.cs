@@ -39,6 +39,7 @@ public static class DeckLinkNative
     {
         Mode1080p50 = 0x48703530,
         Mode1080p5994 = 0x48703539,
+        Mode1080i5994 = 0x48693539,
         Mode1080p60 = 2,
         Mode1080p25 = 3,
         Mode1080p2997 = 4,
