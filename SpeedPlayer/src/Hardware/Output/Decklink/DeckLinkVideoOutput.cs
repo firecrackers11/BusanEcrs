@@ -34,6 +34,11 @@ public class DeckLinkVideoOutput : IVideoOutput
     private bool _isOutputEnabled;
     private bool _disposed;
 
+    // [추가] 상태 변수
+    private bool _isInterlacedMode = false; // 인터레이스 모드 여부
+    private byte[]? _compositionBuffer;     // 인터레이스 합성을 위한 버퍼
+    private int _fieldCounter = 0;          // 0=Upper, 1=Lower
+    
     public int ChannelNumber { get; }
     public bool IsActive => _isInitialized && _isOutputEnabled;
 
@@ -54,6 +59,8 @@ public class DeckLinkVideoOutput : IVideoOutput
     {
         if (!_isInitialized || !_isOutputEnabled) return;
 
+        _fieldCounter = 0;
+        
         // Preroll이 끝난 후 이 메서드를 호출하여 하드웨어 클럭을 시작시킵니다.
         // 시작 시간(0)은 첫 번째 프레임의 시간과 맞춰야 합니다.
         var result = DeckLinkNative.DeckLink_StartScheduledPlayback(
@@ -97,6 +104,11 @@ public class DeckLinkVideoOutput : IVideoOutput
 
             _logger.LogInformation("Channel {Channel}: Initializing DeckLink output", ChannelNumber);
 
+            var displayMode = _config.DisplayMode;
+    
+            // 인터레이스 모드인지 확인 (BMD SDK 상수 값에 따라 조건 추가 가능)
+            _isInterlacedMode = displayMode == DeckLinkNative.DisplayModeEnum.Mode1080i5994;
+            
             // 1. 디바이스 찾기
             DeckLinkDeviceInfo? deviceInfo = null;
             if (!string.IsNullOrEmpty(_config.DeviceName))
@@ -124,10 +136,11 @@ public class DeckLinkVideoOutput : IVideoOutput
                 throw new InvalidOperationException(
                     $"Channel {ChannelNumber}: Failed to get output interface");
             }
-
-            var displayMode = _config.DisplayMode;
+            
             _displayModeInfo.Width = 1920;
             _displayModeInfo.Height = 1080;
+            _displayModeInfo.RowBytes = 1920 * 2;
+            
             if (displayMode == DeckLinkNative.DisplayModeEnum.Mode1080p50)
             {
                 _displayModeInfo.FrameDuration = 1000;
@@ -141,10 +154,26 @@ public class DeckLinkVideoOutput : IVideoOutput
             else if (displayMode == DeckLinkNative.DisplayModeEnum.Mode1080i5994)
             {
                 _displayModeInfo.FrameDuration = 1001;
-                _displayModeInfo.TimeScale = 60000; 
+                _displayModeInfo.TimeScale = 30000; 
             }
             
-            _displayModeInfo.RowBytes = 1920 * 2;
+            if (_isInterlacedMode)
+            {
+                _compositionBuffer = new byte[_displayModeInfo.RowBytes * _displayModeInfo.Height];
+                _fieldCounter = 0;
+                _logger.LogInformation("Output Mode is Interlaced. Interleaving logic enabled.");
+            }
+            else
+            {
+                _compositionBuffer = null; // 프로그레시브면 불필요
+                _logger.LogInformation("Output Mode is Progressive. Direct pass-through enabled.");
+            }
+            
+            _logger.LogInformation(
+                "Channel {Channel}: Display mode: {Width}x{Height}, " +
+                "FrameDuration: {Duration}, TimeScale: {Scale}",
+                ChannelNumber, _displayModeInfo.Width, _displayModeInfo.Height,
+                _displayModeInfo.FrameDuration, _displayModeInfo.TimeScale);
             
             // 3. 출력 초기화
             var result = DeckLinkNative.DeckLink_InitializeOutput(
@@ -160,18 +189,12 @@ public class DeckLinkVideoOutput : IVideoOutput
                     $"Channel {ChannelNumber}: Failed to initialize output: {result}. " +
                     $"Error: {DeckLinkNative.GetLastErrorMessage()}");
             }
-            
-            _logger.LogInformation(
-                "Channel {Channel}: Display mode: {Width}x{Height}, " +
-                "FrameDuration: {Duration}, TimeScale: {Scale}",
-                ChannelNumber, _displayModeInfo.Width, _displayModeInfo.Height,
-                _displayModeInfo.FrameDuration, _displayModeInfo.TimeScale);
 
             // 4. 콜백 설정
             SetupCallbacks();
             
             // 5. 비디오 출력 활성화
-            result = DeckLinkNative.DeckLink_EnableVideoOutput(_outputHandle, DeckLinkNative.DisplayModeEnum.Mode1080p5994);
+            result = DeckLinkNative.DeckLink_EnableVideoOutput(_outputHandle, displayMode);
             if (result != DeckLinkNative.DeckLinkResult.Ok)
             {
                 throw new InvalidOperationException(
@@ -204,64 +227,47 @@ public class DeckLinkVideoOutput : IVideoOutput
         }
     }
 
-    // IVideoOutput 인터페이스도 Task<bool>로 수정이 필요합니다.
+    // [수정] 메인 출력 함수 (분기 처리)
     public async Task<bool> OutputFrameAsync(ImageFrame frame, CancellationToken cancellationToken = default)
     {
-        if (!_isInitialized || !_isOutputEnabled)
-        {
-            // 초기화되지 않음
-            return false;
-        }
+        if (!_isInitialized || !_isOutputEnabled) return false;
+        if (frame == null) return false;
 
-        if (frame == null)
-        {
-            // 프레임 데이터가 없음 (기존 로직 유지 시 LastFrame 처리 등)
-            if (_config.RepeatLastFrameOnStarvation && _lastFrameData != null)
-            {
-                await OutputLastFrameAsync(cancellationToken);
-                // 마지막 프레임 반복도 성공으로 칠지 여부는 정책 결정 (여기선 true)
-                return true;
-            }
-            return false;
-        }
-
-        // [중요] 1. 버퍼 상태 확인
-        // 루프가 너무 빠르면 여기서 걸러집니다.
+        // 공통: 버퍼 꽉 참 방지 (Back-pressure)
         var bufferedCount = await GetBufferedFrameCountAsync();
         if (bufferedCount >= _config.MaxBufferedFrames)
         {
-            // Debug 레벨로 낮춰서 로그 과다 적재 방지
-            return false; // 호출자에게 "실패(대기 필요)" 신호 전달
+            return false; 
         }
 
-        // 2. 프레임 풀 확보
-        if (!_framePool.TryDequeue(out var deckLinkFrame))
+        // 모드에 따라 다른 처리
+        if (_isInterlacedMode)
         {
-            _logger.LogWarning("Channel {Channel}: Frame pool exhausted", ChannelNumber);
-            return false;
+            return ProcessInterlacedFrame(frame);
         }
+        else
+        {
+            return ProcessProgressiveFrame(frame);
+        }
+    }
+    
+    // [A] 기존 로직 (Progressive: 1 Input -> 1 Output)
+    private bool ProcessProgressiveFrame(ImageFrame frame)
+    {
+        if (!_framePool.TryDequeue(out var deckLinkFrame)) return false;
 
         try
         {
-            // 3. 버퍼 잠금 및 복사
-            var lockResult = DeckLinkNative.DeckLink_LockFrameBuffer(
+            DeckLinkNative.DeckLink_LockFrameBuffer(
                 deckLinkFrame, out var bufferPtr, out var bufferSize);
 
-            if (lockResult != DeckLinkNative.DeckLinkResult.Ok)
-            {
-                _framePool.Enqueue(deckLinkFrame);
-                return false;
-            }
+            // 들어온 프레임 그대로 복사
+            Marshal.Copy(frame.Data, 0, bufferPtr, frame.Data.Length);
 
-            if (frame.Data.Length <= bufferSize)
-            {
-                Marshal.Copy(frame.Data, 0, bufferPtr, frame.Data.Length);
-                _lastFrameData = (byte[])frame.Data.Clone();
-            }
+            // (필요 시 LastFrame 저장 로직 유지)
 
             DeckLinkNative.DeckLink_UnlockFrameBuffer(deckLinkFrame);
 
-            // 4. 스케줄링
             var scheduleResult = DeckLinkNative.DeckLink_ScheduleVideoFrame(
                 _outputHandle,
                 deckLinkFrame,
@@ -269,20 +275,96 @@ public class DeckLinkVideoOutput : IVideoOutput
                 _displayModeInfo.FrameDuration,
                 _displayModeInfo.TimeScale);
 
-            if (scheduleResult != DeckLinkNative.DeckLinkResult.Ok)
+            if (scheduleResult == DeckLinkNative.DeckLinkResult.Ok)
+            {
+                _currentFrameTime += _displayModeInfo.FrameDuration;
+                return true;
+            }
+            else
             {
                 _framePool.Enqueue(deckLinkFrame);
                 return false;
             }
-
-            _currentFrameTime += _displayModeInfo.FrameDuration;
-            return true; // 성공!
         }
-        catch (Exception ex)
+        catch
         {
-            _logger.LogError(ex, "Channel {Channel}: Error outputting frame", ChannelNumber);
             _framePool.Enqueue(deckLinkFrame);
             return false;
+        }
+    }
+
+    // [B] 신규 로직 (Interlaced: 2 Input -> 1 Output)
+    private bool ProcessInterlacedFrame(ImageFrame frame)
+    {
+        // 안전 장치
+        if (_compositionBuffer == null) return false;
+
+        unsafe
+        {
+            int height = _displayModeInfo.Height;
+            int rowBytes = _displayModeInfo.RowBytes;
+
+            fixed (byte* srcPtr = frame.Data)
+            fixed (byte* destPtr = _compositionBuffer)
+            {
+                // _fieldCounter가 0이면 짝수 줄(Upper), 1이면 홀수 줄(Lower)
+                int startLine = (_fieldCounter == 0) ? 0 : 1;
+
+                for (int line = startLine; line < height; line += 2)
+                {
+                    byte* srcLine = srcPtr + (line * rowBytes);
+                    byte* destLine = destPtr + (line * rowBytes);
+                    Buffer.MemoryCopy(srcLine, destLine, rowBytes, rowBytes);
+                }
+            }
+        }
+
+        if (_fieldCounter == 0)
+        {
+            // 첫 번째 장(Upper) 처리 완료. 홀수 장 대기.
+            _fieldCounter = 1;
+            return true; // VideoChannel에게는 성공으로 보고하여 다음 장을 받음
+        }
+        else
+        {
+            // 두 번째 장(Lower) 처리 완료 -> 진짜 전송
+
+            if (!_framePool.TryDequeue(out var deckLinkFrame)) return false;
+
+            try
+            {
+                DeckLinkNative.DeckLink_LockFrameBuffer(
+                    deckLinkFrame, out var bufferPtr, out var bufferSize);
+
+                // 완성된 _compositionBuffer를 하드웨어 버퍼로 복사
+                Marshal.Copy(_compositionBuffer, 0, bufferPtr, _compositionBuffer.Length);
+
+                DeckLinkNative.DeckLink_UnlockFrameBuffer(deckLinkFrame);
+
+                var scheduleResult = DeckLinkNative.DeckLink_ScheduleVideoFrame(
+                    _outputHandle,
+                    deckLinkFrame,
+                    _currentFrameTime,
+                    _displayModeInfo.FrameDuration,
+                    _displayModeInfo.TimeScale);
+
+                if (scheduleResult == DeckLinkNative.DeckLinkResult.Ok)
+                {
+                    _currentFrameTime += _displayModeInfo.FrameDuration;
+                    _fieldCounter = 0; // 리셋
+                    return true;
+                }
+                else
+                {
+                    _framePool.Enqueue(deckLinkFrame);
+                    return false;
+                }
+            }
+            catch
+            {
+                _framePool.Enqueue(deckLinkFrame);
+                return false;
+            }
         }
     }
 
@@ -313,6 +395,7 @@ public class DeckLinkVideoOutput : IVideoOutput
             DeckLinkNative.DeckLink_DisableVideoOutput(_outputHandle);
 
             _isOutputEnabled = false;
+            _fieldCounter = 0;
 
             _logger.LogInformation("Channel {Channel}: Output stopped", ChannelNumber);
         }

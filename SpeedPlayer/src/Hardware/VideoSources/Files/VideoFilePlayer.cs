@@ -138,8 +138,16 @@ public class VideoFilePlayer : IVideoSource, IDisposable
                 }
             }
 
-            // 디코딩 실패 시 null 반환하지 않고 이전 프레임이라도 유지하려면
-            // DecodeFrame 결과와 상관없이 _workingFrame 리턴할 수도 있음
+            // [최적화 추가]
+            // 재생 중이 아니고(Pause), 
+            // 요청하려는 프레임이 방금 디코딩해둔 프레임과 같다면?
+            // -> 무거운 DecodeFrame(Seek 포함)을 건너뛰고 캐시된 _workingFrame 반환
+            if (!IsPlaying && (long)_currentFrameIndex == _lastDecodedFrame)
+            {
+                return _workingFrame;
+            }
+
+            // 재생 중이거나, Seek로 인해 위치가 바뀌었을 때만 진짜 디코딩 수행
             bool success = DecodeFrame((long)_currentFrameIndex);
             return success ? _workingFrame : null;
         }
