@@ -29,7 +29,7 @@ public class DeckLinkOutputConfiguration
     /// <summary>
     /// 최대 버퍼링 프레임 수
     /// </summary>
-    public int MaxBufferedFrames { get; set; } = 3;
+    public int MaxBufferedFrames { get; set; } = 15;
 
     /// <summary>
     /// 프레임이 없을 때 마지막 프레임 반복 여부
