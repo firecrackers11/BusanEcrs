@@ -124,13 +124,32 @@ public class TextOverlayMachineCommunication : IAsyncDisposable
 
     private void OnDataReceived(object sender, System.IO.Ports.SerialDataReceivedEventArgs e)
     {
-        _stringQueue.Enqueue(_serialPort.ReadExisting());
+        string receivedData = _serialPort.ReadExisting();
+        // [디버깅용 로그] 들어온 데이터를 그대로 출력 (제어문자도 보이게 Escape 처리)
+        // 예: STX는 \u0002, 줄바꿈은 \r\n 등으로 표시됨
+        string debugData = System.Text.RegularExpressions.Regex.Replace(
+            receivedData, 
+            @"[\x00-\x1F]", 
+            c => $"\\x{(int)c.Value[0]:X2}"
+        );
+        
+        _logger.LogInformation("RAW DATA RX: {Data}", debugData);
+        
+        _stringQueue.Enqueue(receivedData);
     }
 
     private async Task HandlePacket(byte[] packet)
     {
         var command = Encoding.ASCII.GetString(packet);
 
+        // [추가] STX, ETX가 포함된 원본 문자열 확인
+        var debugRaw = Regex.Replace(command, @"[\x00-\x1F]", c => $"\\x{(int)c.Value[0]:X2}");
+        
+        // [추가] 실제 정규식 검사에 들어가는 "정제된" 문자열 확인
+        var cleanDebug = CleanData(command);
+        
+        _logger.LogInformation("PACKET CHECK: Raw=[{Raw}] / Cleaned=[{Clean}]", debugRaw, cleanDebug);
+        
         if (IsResetSignal(command) is (true, var resetText))
         {
             _logger.LogInformation("ResetSignalReceived: {Message}", resetText);
@@ -172,70 +191,75 @@ public class TextOverlayMachineCommunication : IAsyncDisposable
         }
     }
 
+    // [공통] 데이터 정제 헬퍼
+    private string CleanData(string data)
+    {
+        // 제어문자(STX, ETX 등) 제거 후 앞뒤 공백 제거
+        return Regex.Replace(data, @"[\x00-\x1F]", "").Trim();
+    }
+
+    // [공통] 커맨드 제거 및 내용 추출 헬퍼
+    // 예: "LAP_01:23.45" -> "01:23.45"
+    // 예: "FIN 200M 12.34" -> "200M 12.34"
+    private string ExtractPayload(string cleanData, string prefix)
+    {
+        if (cleanData.Length <= prefix.Length) return string.Empty;
+
+        // 접두어 길이만큼 자르고, 시작 부분의 구분자(_, -, 공백)를 제거
+        return cleanData.Substring(prefix.Length).TrimStart('_', '-', ' ');
+    }
+
+    // 1. 리셋 (RES)
     private (bool success, string text) IsResetSignal(string data)
     {
-        // 1. STX(02), ETX(03) 등 제어 문자 제거 (노이즈 제거)
-        string cleanData = Regex.Replace(data, @"[\x00-\x1F]", "").Trim(); 
-        // 결과 cleanData는 "03-05"가 됩니다.
+        string cleanData = CleanData(data);
 
-        // 2. 현재 데이터 포맷("숫자-숫자")에 맞는 정규식
-        // 예: "03-05" 를 잡기 위한 패턴 (\d{2}-\d{2})
-        var match = Regex.Match(cleanData, @"\d{2}-\d{2}");
-
-        if (match.Success)
+        if (cleanData.StartsWith("RES"))
         {
-            // 3. 현재 로직: 그냥 매칭된 값을 반환
-            return (true, match.Value);
+            // RES 뒤의 내용은 필요 없으신 것 같지만, 혹시 모르니 그대로 넘깁니다.
+            return (true, ExtractPayload(cleanData, "RES"));
         }
-        else
-        {
-            return (false, string.Empty);
-        }
+        return (false, string.Empty);
     }
 
+    // 2. 경기 시작 (STA)
     private (bool success, string text) IsRaceStarted(string data)
     {
-        //var match = Regex.Match(data, @"\b\d{2}:\d{2}.\d{2}\b");
-        // 수정 제안 (점을 문자로 인식하도록 \. 사용)
-        var match = Regex.Match(data, @"\b\d{2}:\d{2}\.\d{2}\b");
-        
-        if (match.Success)
+        string cleanData = CleanData(data);
+
+        // 내용(00:00:00) 무시, STA로 시작하면 무조건 성공
+        if (cleanData.StartsWith("STA"))
         {
-            var value = match.Value.Trim();
-            if (value != "00:00.00")
-                return (true, match.Value);
-            else
-                return (false, value);
+            return (true, "Race Started");
         }
-        else
-        {
-            return (false, string.Empty);
-        }
+        return (false, string.Empty);
     }
 
+    // 3. 랩타임 (LAP)
     private (bool success, string text) IsLapTime(string data)
     {
-        var match = Regex.Match(data, @"\b\d{2}-\d{2} \d{1}:\d{2}.\d{2}\b");
-        if (match.Success)
+        string cleanData = CleanData(data);
+
+        if (cleanData.StartsWith("LAP"))
         {
-            return (true, match.Value);
+            // "LAP" 제거 후 나머지 문자열 그대로 반환
+            // 예: "LAP_01:23.45" -> "01:23.45"
+            return (true, ExtractPayload(cleanData, "LAP"));
         }
-        else
-        {
-            return (false, string.Empty);
-        }
+        return (false, string.Empty);
     }
 
+    // 4. 피니쉬 (FIN)
     private (bool success, string text) IsFinishTime(string data)
     {
-        var match = Regex.Match(data, @"\b200M (\d{2}\.\d{1,2})""?");
-        if (match.Success)
+        string cleanData = CleanData(data);
+
+        if (cleanData.StartsWith("FIN"))
         {
-            return (true, $"200M {match.Groups[1].Value}");
+            // "FIN" 제거 후 나머지 문자열 그대로 반환
+            // 예: "FIN_200M 10.12" -> "200M 10.12"
+            return (true, ExtractPayload(cleanData, "FIN"));
         }
-        else
-        {
-            return (false, string.Empty);
-        }
+        return (false, string.Empty);
     }
 }

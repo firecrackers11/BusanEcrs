@@ -168,6 +168,12 @@ public class MainWindowViewModel : ViewModelBase
             _inputAdapter.Send(ControlCommandId.StepForward), outputScheduler: RxApp.MainThreadScheduler);
         StepBackwardCommand = ReactiveCommand.Create(() =>
             _inputAdapter.Send(ControlCommandId.StepBackward), outputScheduler: RxApp.MainThreadScheduler);
+        
+        SpeedUpCommand = ReactiveCommand.Create(() =>
+            _inputAdapter.Send(ControlCommandId.MiddleForward), outputScheduler: RxApp.MainThreadScheduler);
+        SpeedDownCommand = ReactiveCommand.Create(() =>
+            _inputAdapter.Send(ControlCommandId.MiddleBackward), outputScheduler: RxApp.MainThreadScheduler);
+        
         RecordCommand = ReactiveCommand.Create(() =>
         {
             _inputAdapter.Send(ControlCommandId.Record);
@@ -395,6 +401,8 @@ public class MainWindowViewModel : ViewModelBase
     public ReactiveCommand<Unit, Unit> FastBackwardCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> StepForwardCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> StepBackwardCommand { get; private set; } = null!;
+    public ReactiveCommand<Unit, Unit> SpeedUpCommand { get; private set; } = null!;
+    public ReactiveCommand<Unit, Unit> SpeedDownCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> RecordCommand { get; private set; } = null!;
     public ReactiveCommand<Unit, Unit> RecordCommandStop { get; private set; } = null!;
 

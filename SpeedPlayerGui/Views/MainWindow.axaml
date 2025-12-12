@@ -96,22 +96,22 @@
                     Command="{Binding SelectCameraCommand}" CommandParameter="1" />
         
         <KeyBinding Gesture="C"
-                    Command="{Binding SelectCameraCommand}" CommandParameter="2" />
+                    Command="{Binding SelectCameraCommand}" CommandParameter="3" />
         
         <KeyBinding Gesture="V"
-                    Command="{Binding SelectCameraCommand}" CommandParameter="3" /> 
+                    Command="{Binding SelectCameraCommand}" CommandParameter="2" /> 
         
         <KeyBinding Gesture="V"
                     Command="{Binding AllCameraCommand}" />
         
-        <KeyBinding Gesture="X"
-                    Command="{Binding MarkInCommand}" />
-        
-        <KeyBinding Gesture="V"
-                    Command="{Binding MarkOutCommand}" />
-        
-        <KeyBinding Gesture="K"
-                    Command="{Binding MarkClearCommand}" />
+        <!-- <KeyBinding Gesture="X" -->
+        <!--             Command="{Binding MarkInCommand}" /> -->
+        <!-- -->
+        <!-- <KeyBinding Gesture="V" -->
+        <!--             Command="{Binding MarkOutCommand}" /> -->
+        <!-- -->
+        <!-- <KeyBinding Gesture="K" -->
+        <!--             Command="{Binding MarkClearCommand}" /> -->
         
         <KeyBinding Gesture="N"
                     Command="{Binding PlayCommand}" />
@@ -126,10 +126,10 @@
                     Command="{Binding StepForwardCommand}" />
         
         <KeyBinding Gesture="Up"
-                    Command="{Binding FastForwardCommand}" />
+                    Command="{Binding SpeedUpCommand}" />
         
         <KeyBinding Gesture="Down"
-                    Command="{Binding FastBackwardCommand}" />
+                    Command="{Binding SpeedDownCommand}" />
         
         <KeyBinding Gesture="Space"
                     Command="{Binding TogglePlaybackCommand}" />
@@ -458,12 +458,10 @@
                              <StackPanel Grid.Column="0" Orientation="Horizontal">
                                 <TextBlock Text="CAMERAS" Classes="label-text"/>
                                 <StackPanel Orientation="Horizontal">
-                                    <ToggleButton Content="1C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="0" IsChecked="{Binding IsCamera1Selected, Mode=OneWay}" />
-                                    <ToggleButton Content="2C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="1" IsChecked="{Binding IsCamera2Selected, Mode=OneWay}" />
-                                    <ToggleButton Content="3C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="2" IsChecked="{Binding IsCamera3Selected, Mode=OneWay}" />
-                                    <ToggleButton Content="4C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="3" IsChecked="{Binding IsCamera4Selected, Mode=OneWay}" />
-                                    <ToggleButton Content="5C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="4" IsChecked="{Binding IsCamera5Selected, Mode=OneWay}" />
-                                    <ToggleButton Content="6C" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="5" IsChecked="{Binding IsCamera6Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="CAM1" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="0" IsChecked="{Binding IsCamera1Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="CAM2" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="1" IsChecked="{Binding IsCamera2Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="CAM3" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="2" IsChecked="{Binding IsCamera3Selected, Mode=OneWay}" />
+                                    <ToggleButton Content="EC" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="3" IsChecked="{Binding IsCamera4Selected, Mode=OneWay}" />
                                     <Button Content="ALL" Classes="control-button" Width="50" Command="{Binding AllCameraCommand}" />
                                 </StackPanel>
                              </StackPanel>

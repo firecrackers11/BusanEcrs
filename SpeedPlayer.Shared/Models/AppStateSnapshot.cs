@@ -59,4 +59,7 @@ public class AppStateSnapshot
 
     [ProtoMember(15)]
     public string CornerData { get; set; } = "";
+    
+    [ProtoMember(16)]
+    public double Speed { get; set; } = 0.0;
 }

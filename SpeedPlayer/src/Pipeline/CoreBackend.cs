@@ -58,6 +58,7 @@ public sealed class CoreBackend : ICoreBackend
             
             case ControlCommandId.Play:
             {
+                _state.InitSpeed();
                 await ExecutePlay();
                 break;
             }
@@ -74,6 +75,22 @@ public sealed class CoreBackend : ICoreBackend
                 _state.CurrentMode = SystemMode.Live;
                 break;
 
+            case ControlCommandId.Jog:
+            {
+                if (cmd.IntValue == 1)
+                {
+                    var channelIds = SelectedChannels().Select(x => x.ChannelNumber).ToList();
+                    _player.Step(channelIds, 1);
+                }
+                else
+                {
+                    var channelIds = SelectedChannels().Select(x => x.ChannelNumber).ToList();
+                    _player.Step(channelIds, -1);
+                }
+                
+                break;
+            }
+            
             case ControlCommandId.StepBackward:
             {
                 var channelIds = SelectedChannels().Select(x => x.ChannelNumber).ToList();
@@ -88,6 +105,22 @@ public sealed class CoreBackend : ICoreBackend
                 break;
             }
 
+            case ControlCommandId.MiddleBackward:
+            {
+                var channelIds = SelectedChannels().Select(x => x.ChannelNumber).ToList();
+                var speed = _state.SpeedDown();
+                _player.SetSpeed(channelIds, speed);
+                break;
+            }
+                
+            case ControlCommandId.MiddleForward:
+            {
+                var channelIds = SelectedChannels().Select(x => x.ChannelNumber).ToList();
+                var speed = _state.SpeedUp();
+                _player.SetSpeed(channelIds, speed);
+                break;
+            }
+            
             case ControlCommandId.Record:
             {
                 if (_state.IsRecording) break;
@@ -201,8 +234,9 @@ public sealed class CoreBackend : ICoreBackend
                 }
                 else if (_state.CurrentMode == SystemMode.Playback)
                 {
-                    _state.SelectedLap = cmd.IntValue;
+                    _state.SelectedLap = cmd.IntValue - 1;
                     Seek(_state.SelectedLap, _state.SelectedCorner);
+                    ExecutePause();
                 }
                 
                 break;
@@ -218,6 +252,7 @@ public sealed class CoreBackend : ICoreBackend
                 {
                     _state.SelectedCorner = cmd.IntValue;
                     Seek(_state.SelectedLap, _state.SelectedCorner);
+                    ExecutePause();
                 }
                 
                 break;

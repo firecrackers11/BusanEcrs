@@ -31,6 +31,7 @@ public class SystemState
     
     public int LapInRacing { get; private set; }
     public int CornerInRacing { get; private set; }
+    public double Speed { get; set; } = 1;
     
     public Dictionary<int, int> RecordingIndexPerRound { get; set; } = new();
     public List<(int lap, int corner, long time)> CornerData = new();
@@ -71,7 +72,8 @@ public class SystemState
             // ★ 복잡한 로직 처리 (Dictionary -> Int Bitmask)
             // Channels 딕셔너리를 뒤져서 비트마스크를 즉석에서 계산합니다.
             SelectedCamera = CalculateCameraBitmask(),
-            CornerData = cornerData
+            CornerData = cornerData,
+            Speed = this.Speed,
         };
     }
 
@@ -150,5 +152,54 @@ public class SystemState
         }
 
         _prevCorner = corner;
+    }
+
+    // 1. 미리 정의된 속도 단계 (0.2 ~ 16.0)
+    private readonly double[] _speedSteps = { 0.2, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0 };
+
+    // 현재 속도의 인덱스 (기본값: 1.0이 있는 인덱스 2)
+    private int _currentIndex = 2;
+
+    /// <summary>
+    /// 현재 속도 값을 반환하는 프로퍼티
+    /// </summary>
+    public double CurrentSpeed => _speedSteps[_currentIndex];
+
+    /// <summary>
+    /// 속도를 한 단계 올립니다. (최대 16.0)
+    /// </summary>
+    public double SpeedUp()
+    {
+        // 인덱스가 배열의 마지막(최대 속도)보다 작을 때만 증가
+        if (_currentIndex < _speedSteps.Length - 1)
+        {
+            _currentIndex++;
+        }
+        return CurrentSpeed;
+    }
+
+    /// <summary>
+    /// 속도를 한 단계 내립니다. (최소 0.2)
+    /// </summary>
+    public double SpeedDown()
+    {
+        // 인덱스가 0(최소 속도)보다 클 때만 감소
+        if (_currentIndex > 0)
+        {
+            _currentIndex--;
+        }
+        return CurrentSpeed;
+    }
+
+    /// <summary>
+    /// 속도를 1.0으로 초기화합니다.
+    /// </summary>
+    public void InitSpeed()
+    {
+        // 1.0이 위치한 인덱스로 강제 설정
+        _currentIndex = 2; 
+        
+        // 만약 1.0의 위치가 바뀔 수 있다면 아래처럼 찾는 방식도 가능합니다.
+        // _currentIndex = System.Array.IndexOf(_speedSteps, 1.0);
     }
 }
