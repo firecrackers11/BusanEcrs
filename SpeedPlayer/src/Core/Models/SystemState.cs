@@ -8,10 +8,13 @@ namespace SpeedPlayer.Core.Models;
 /// </summary>
 public class SystemState
 {
+    private const int LAP_INCREMENT_THRESHOLD = 2;
+    private const int MAX_LAPS = 5;
+    
     private bool _isFirstCorner = true;
-    private int _prevCorner;
+    private int _prevCorner = -1;
     private bool _gameEnd = false;
-
+        
     public int SelectedDate { get; set; } = int.Parse(DateTime.UtcNow.ToString("yyyyMMdd"));
     public SystemMode CurrentMode { get; set; }
     public DateTime LastModeChangeAt { get; set; }
@@ -33,6 +36,13 @@ public class SystemState
     public int LapInRacing { get; private set; }
     public int CornerInRacing { get; private set; }
     public double Speed { get; set; } = 1;
+    public long ResetTrigger { get; set; } = 0;
+    public long StartGameTrigger { get; set; } = 0;
+    public string LapText { get; set; } = "";
+    public string Last200MText { get; set; } = "";
+    public string RecordingFileName { get; set; } = "";
+    public string UpdateCorner { get; set; } = "";
+    public string RoundInfo { get; set; } = DateTime.Now.ToString("yyyy'-'MM'-'dd 06-01-01");
     
     public Dictionary<int, int> RecordingIndexPerRound { get; set; } = new();
     public List<(int lap, int corner, long time)> CornerData = new();

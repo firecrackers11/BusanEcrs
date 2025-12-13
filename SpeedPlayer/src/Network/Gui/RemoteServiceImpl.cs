@@ -5,9 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace SpeedPlayer.Network.Gui;
 
-/// <summary>
-/// gRPC 서비스 구현 - CancellationToken 버전
-/// </summary>
 public class RemoteServiceImpl : IControllerService
 {
     private readonly ILogger<RemoteServiceImpl> _logger;
@@ -20,77 +17,90 @@ public class RemoteServiceImpl : IControllerService
         _logger = logger;
     }
 
-    /// <summary>
-    /// 양방향 스트리밍 구현
-    /// </summary>
     public async IAsyncEnumerable<AppStateSnapshot> ControlStream(
         IAsyncEnumerable<ControlCommand> commands,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("================================================");
-        _logger.LogInformation("[gRPC] New GUI Client Connected!");
-        _logger.LogInformation("================================================");
+        var peer = "Unknown Client"; // 컨텍스트에서 피어 정보를 가져올 수 있다면 더 좋습니다.
+        _logger.LogInformation($"[gRPC] New GUI Client Connected! ({peer})");
 
         // 1. 입력 처리 (클라이언트 -> 서버)
+        // Task.Run으로 별도 스레드 풀에서 실행하되, 예외 처리를 강화합니다.
         var inputLoop = Task.Run(async () =>
         {
             try
             {
                 await foreach (var cmd in commands.WithCancellation(cancellationToken))
                 {
-                    _logger.LogInformation($"📥 Command received: {cmd.CommandId}");
-                    DirectCommandReceived?.Invoke(cmd);
-                }
+                    // 연결이 끊긴 상태에서 들어오는 명령 방지 로그
+                    if (cancellationToken.IsCancellationRequested) break;
 
-                _logger.LogInformation("Input stream completed");
+                    _logger.LogInformation($"📥 Command received: {cmd.CommandId}");
+                    
+                    // 이벤트 핸들러 내부 에러가 루프를 멈추지 않도록 보호
+                    try 
+                    {
+                        DirectCommandReceived?.Invoke(cmd);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, $"Error executing command {cmd.CommandId}");
+                    }
+                }
             }
             catch (OperationCanceledException)
             {
-                _logger.LogInformation("Input stream cancelled");
+                _logger.LogWarning("[Input] Input stream cancelled by client.");
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error processing input stream");
+                _logger.LogError(ex, "[Input] Error processing input stream.");
+            }
+            finally
+            {
+                _logger.LogInformation("[Input] Input loop finished.");
             }
         }, cancellationToken);
 
         // 2. 출력 처리 (서버 -> 클라이언트)
-        if (StreamProvider != null)
+        // finally 블록을 사용하여 어떤 이유로든 스트림이 종료될 때 inputLoop도 함께 정리되도록 보장합니다.
+        try
         {
-            _logger.LogInformation("📤 Starting state stream...");
-
-            int count = 0;
-            await foreach (var state in StreamProvider(cancellationToken))
+            if (StreamProvider != null)
             {
-                count++;
+                _logger.LogInformation("📤 Starting state stream...");
+                int count = 0;
 
-                if (count % 30 == 0) // 초당 1회 로깅 (30fps 기준)
+                // StreamProvider 실행 중 에러가 발생해도 finally로 넘어갑니다.
+                await foreach (var state in StreamProvider(cancellationToken))
                 {
-                    _logger.LogDebug($"Streamed {count} states");
+                    count++;
+                    if (count % 30 == 0) _logger.LogDebug($"Streamed {count} states");
+                    yield return state;
                 }
-
-                yield return state;
             }
-
-            _logger.LogInformation($"State stream completed ({count} states sent)");
-        }
-        else
-        {
-            _logger.LogWarning("No StreamProvider configured - waiting indefinitely");
-
-            // StreamProvider가 없으면 연결 유지만 하고 대기
-            try
+            else
             {
+                _logger.LogWarning("No StreamProvider configured - keeping connection alive.");
                 await Task.Delay(Timeout.Infinite, cancellationToken);
             }
-            catch (OperationCanceledException)
-            {
-                _logger.LogInformation("Stream cancelled while waiting");
-            }
         }
+        finally
+        {
+            // [중요] 메서드가 종료되기 전에 입력 루프가 확실히 끝날 때까지 기다려줍니다.
+            // 이렇게 해야 리소스가 깔끔하게 정리되고 다음 재연결 시 꼬이지 않습니다.
+            if (!inputLoop.IsCompleted)
+            {
+                _logger.LogInformation("Waiting for input loop to finish...");
+                try
+                {
+                    // 이미 캔슬 토큰이 발동되었으므로 inputLoop는 곧 종료됩니다.
+                    await inputLoop.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
+                }
+                catch { /* Ignore wait errors */ }
+            }
 
-        _logger.LogInformation("================================================");
-        _logger.LogInformation("[gRPC] Client Disconnected");
-        _logger.LogInformation("================================================");
+            _logger.LogInformation($"[gRPC] Client Disconnected. (InputTaskStatus: {inputLoop.Status})");
+        }
     }
 }

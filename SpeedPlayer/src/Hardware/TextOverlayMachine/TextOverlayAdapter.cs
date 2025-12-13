@@ -47,13 +47,13 @@ public sealed class TextOverlayAdapter : IAsyncDisposable
         DateTime koreaTime = TimeZoneInfo.ConvertTimeFromUtc(utcNow, koreaZone);
 
         // 4. 문자열로 변환
-        var date = koreaTime.ToString("yyyy-MM-dd");
+        var date = koreaTime.ToString("yyyy'/'MM'/'dd");
         
         // 예: resetText = "2024/05/20 01-02" (날짜 + 라운드 정보 등)
         var cmd = new ControlCommand(ControlCommandId.ResetGame)
         {
             SenderId = "TextOverlay",
-            TextData = $"{date} " + resetText
+            TextData = $"{date}    " + resetText
         };
         
         _core.Enqueue(cmd);

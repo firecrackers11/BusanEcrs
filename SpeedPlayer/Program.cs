@@ -32,9 +32,18 @@ builder.Host.UseSerilog((context, services, configuration) => configuration
 
 builder.WebHost.ConfigureKestrel(o =>
 {
+    // 기존 포트 설정 유지
     o.ListenAnyIP(50051, p => p.Protocols = HttpProtocols.Http2); // gRPC
     o.ListenLocalhost(5000,  p => p.Protocols = HttpProtocols.Http1); // 브라우저 테스트용
+
+    // [추가] HTTP/2 KeepAlive 설정 (좀비 연결 방지 핵심)
+    // 30초 동안 데이터 교환이 없으면 서버가 먼저 PING 프레임을 보냅니다.
+    o.Limits.Http2.KeepAlivePingDelay = TimeSpan.FromSeconds(30);
+    
+    // PING을 보낸 후 10초 내에 클라이언트 응답(ACK)이 없으면 연결을 끊고 리소스를 정리합니다.
+    o.Limits.Http2.KeepAlivePingTimeout = TimeSpan.FromSeconds(10);
 });
+
 builder.Services.AddSystemd();
 
 builder.Services.Configure<AppConfig>(builder.Configuration.GetSection("AppConfig"));

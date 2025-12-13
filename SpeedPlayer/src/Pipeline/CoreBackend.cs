@@ -126,61 +126,32 @@ public sealed class CoreBackend : ICoreBackend
             {
                 if (_state.IsRecording) break;
                 
-                _state.CornerDataInRacing = "";
                 _state.IsRecording = true;
-                _state.InitCornerData();
                 _state.RecordingStartTime = DateTime.Now;
-                _logger.LogInformation($"Start Recording for Round {_state.SelectedRound}");
 
-                // 1. 현재 라운드의 녹화 인덱스를 가져오거나 0으로 초기화
                 int currentRound = _state.SelectedRound;
                 if (!_state.RecordingIndexPerRound.ContainsKey(currentRound))
-                {
                     _state.RecordingIndexPerRound[currentRound] = 0;
-                }
 
-                // 2. 인덱스 증가 (새로운 녹화 시작을 의미)
-                // 현재 녹화 인덱스(0부터 시작)는 증가시키기 '전'의 값으로 사용합니다.
-                // 하지만 요청하신 대로 '처리할 때마다' 인덱스를 증가시키고 싶다면,
-                // 인코더로 전송할 때 사용할 값을 먼저 준비합니다.
-                //int newRecordingIndex = _state.RecordingIndexPerRound[currentRound] + 1;
-                
-                // TODO. 2025.12.05 인덱스 증가를 하면 테스트 중 복잡하다
-                // 따라서 일단 0으로 설정하고 나중에 코드를 수정해야한다
-                // 마지막 인덱스를 별도의 파일로 저장하는 방안도 생각하자
-                int newRecordingIndex = 0;
-                
-                var date = DateTime.Now.ToString($"yyyy_MM_dd_R{currentRound:D2}_I{newRecordingIndex}");
-                var filename = $"{date}.mp4";
-                // 3. 인코더 명령 전송
-                await EncoderServiceImpl.BroadcastCommandAsync(
-                    new EncoderCommand
-                    {
-                        CommandType = EncoderCommand.Types.CommandType.StartRecording,
-                        // 파일 이름에 라운드 번호와 증가된 인덱스를 포함
-                        Date = date,
-                        // 요구사항: 증가된 인덱스를 RetryCount로 사용 (0부터 시작하려면 newRecordingIndex - 1을 사용)
-                        // 여기서는 1부터 시작하는 인덱스를 RetryCount에 대입합니다.
-                        RetryCount = newRecordingIndex, 
-                        Round = currentRound,
-                        RecordingFileName = filename
-                    });
+                // 파일명 생성 후 상태에 저장
+                var date = DateTime.Now.ToString($"yyyy_MM_dd_R{currentRound:D2}_I{_state.RecordingIndexPerRound[currentRound]}");
+                _state.RecordingFileName = $"{date}.mp4"; // [중요] 상태에 저장
 
-                _logger.LogInformation("send recording start {RecordingFileName} {RetryCount}", filename, currentRound);
-                // 4. 상태 저장소에 최종 증가된 인덱스 반영
-                _state.RecordingIndexPerRound[currentRound] = newRecordingIndex;
-                
+                _state.RecordingIndexPerRound[currentRound]++;
+                // ★ 삭제됨: EncoderServiceImpl.BroadcastCommandAsync(...) 
                 break;
             }
 
             case ControlCommandId.RecordStop:
             {
                 _state.IsRecording = false;
-                await EncoderServiceImpl.BroadcastCommandAsync(
-                    new EncoderCommand
-                    {
-                        CommandType = EncoderCommand.Types.CommandType.StopRecording,
-                    });
+                
+                int currentRound = _state.SelectedRound;
+                if (!_state.RecordingIndexPerRound.ContainsKey(currentRound))
+                    _state.RecordingIndexPerRound[currentRound] = 0;
+
+                _state.RecordingIndexPerRound[currentRound]++;
+                
                 break;
             }
 
@@ -304,13 +275,7 @@ public sealed class CoreBackend : ICoreBackend
                     var corner = _state.CornerInRacing;
                     var textCornerData = $"{lap},{corner},{elapsedTime}";
                     _state.CornerDataInRacing += textCornerData + "\n";
-                    
-                    await EncoderServiceImpl.BroadcastCommandAsync(
-                        new EncoderCommand
-                        {
-                            CommandType = EncoderCommand.Types.CommandType.UpdateCorner,
-                            TextData = textCornerData
-                        });
+                    _state.UpdateCorner = textCornerData;
                 }
 
                 break;
@@ -336,43 +301,34 @@ public sealed class CoreBackend : ICoreBackend
             
             // from text overlay machine
             case ControlCommandId.ResetGame:
-                _logger.LogInformation("reset game");
+            {
+                _logger.LogInformation("reset game {CmdText}", cmd.TextData);
+                _state.InitCornerData();
+                _state.RoundInfo = UpdateRoundInfo(_state.RoundInfo, "01-01 00:00:00");
                 _state.CornerDataInRacing = "";
-                await EncoderServiceImpl.BroadcastCommandAsync(
-                    new EncoderCommand
-                    {
-                        CommandType = EncoderCommand.Types.CommandType.ResetGame,
-                        TextData = cmd.TextData
-                    });
+                _state.ResetTrigger++; // [중요] 카운터 증가
+                _state.LapText = ""; // 텍스트 초기화
+                _state.Last200MText = "";
                 _logger.LogInformation("end reset game");
                 break;
-
+            }
+            
             case ControlCommandId.StartGame:
                 _logger.LogInformation("start game");
-                await EncoderServiceImpl.BroadcastCommandAsync(
-                    new EncoderCommand
-                    {
-                        CommandType = EncoderCommand.Types.CommandType.StartGame
-                    });
+                _state.StartGameTrigger++; // [중요] 카운터 증가
                 _logger.LogInformation("end start game");
                 break;
-            
+
             case ControlCommandId.UpdateLapText:
-                await EncoderServiceImpl.BroadcastCommandAsync(
-                    new EncoderCommand
-                    {
-                        CommandType = EncoderCommand.Types.CommandType.UpdateLapText,
-                        TextData = cmd.TextData
-                    });
+            {
+                var text = cmd.TextData;
+                _state.RoundInfo = UpdateRoundInfo(_state.RoundInfo, text);
+                _state.LapText = text; // 상태만 갱신
                 break;
+            }
             
             case ControlCommandId.UpdateLast200m:
-                await EncoderServiceImpl.BroadcastCommandAsync(
-                    new EncoderCommand
-                    {
-                        CommandType = EncoderCommand.Types.CommandType.UpdateLast200M,
-                        TextData = cmd.TextData
-                    });
+                _state.Last200MText = cmd.TextData;
                 break;
         }
 
@@ -718,5 +674,53 @@ private async Task LoadCornerDataAsync(List<string> filePaths)
         }
         
         return searchDate;
+    }
+
+    private string UpdateRoundInfo(string roundInfo, string newRoundInfo)
+    {
+        // 1. 기본 유효성 검사 (null 체크 및 길이 체크)
+        if (string.IsNullOrEmpty(roundInfo) || roundInfo.Length < 2) return roundInfo;
+        if (string.IsNullOrEmpty(newRoundInfo)) return roundInfo;
+
+        try
+        {
+            // 2. newRoundInfo 파싱 ("01-05 00:00:12" 형태라고 가정)
+
+            // 2-1. 공백으로 분리 -> ["01-05", "00:00:12"]
+            string[] spaceParts = newRoundInfo.Split(' ');
+            if (spaceParts.Length == 0) return roundInfo;
+
+            // 앞부분("01-05")만 가져옵니다.
+            string lapCornerPart = spaceParts[0];
+
+            // 2-2. 하이픈(-)으로 분리 -> ["01", "05"]
+            string[] numberParts = lapCornerPart.Split('-');
+
+            // 포맷이 맞지 않으면(하이픈이 없거나 등) 원본 반환
+            if (numberParts.Length < 2) return roundInfo;
+
+            // 뒤에 있는 숫자("05")가 우리가 원하는 Corner 정보입니다.
+            string targetCornerStr = numberParts[1];
+
+            // 3. 추출한 숫자를 변환하고 1 증가
+            if (int.TryParse(targetCornerStr, out int number))
+            {
+                number++; // 1 증가 (5 -> 6)
+
+                // 4. 새로운 접미사 생성 ("06")
+                string newSuffix = number.ToString("D2");
+
+                // 5. roundInfo의 마지막 2자리를 교체
+                // 앞부분(전체 길이 - 2) + 새 뒷부분
+                string targetPrefix = roundInfo.Substring(0, roundInfo.Length - 2);
+                return targetPrefix + newSuffix;
+            }
+        }
+        catch
+        {
+            // 파싱 중 예상치 못한 에러 발생 시 원본 유지
+        }
+
+        return roundInfo;
     }
 }

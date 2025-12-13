@@ -22,7 +22,7 @@ public class NdiReceiver : IVideoSource, IDisposable
     private bool _isRunning = false;
 
     private readonly ConcurrentQueue<ImageFrame> _frameQueue = new ConcurrentQueue<ImageFrame>();
-    private readonly int _maxBufferSize = 20;
+    private readonly int _maxBufferSize = 3;
     private readonly object _lock = new object();
     
     public int ChannelId { get; set; }
@@ -30,7 +30,7 @@ public class NdiReceiver : IVideoSource, IDisposable
     // NDI 연결 상태
     public bool IsConnected => _receiverHandle != IntPtr.Zero;
     public string ConnectedSourceName { get; private set; } = string.Empty;
-    public bool IsPlaybackReady => _frameQueue.Count >= 10;
+    public bool IsPlaybackReady => _frameQueue.Count >= 2;
 
     // 성능 모니터링
     private long _totalFramesReceived = 0;

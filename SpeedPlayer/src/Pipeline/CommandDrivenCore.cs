@@ -75,6 +75,7 @@ public sealed class CommandDrivenCore : IAsyncDisposable
                         await _backend.Execute(cmd);
 
                         var newState = _backend.GetState();
+                        await BroadcastToEncoders(newState);
                         PublishState(newState.ToSnapshot());
                         PublishResult(cmd, ControlResult.Ok());
 
@@ -130,6 +131,26 @@ public sealed class CommandDrivenCore : IAsyncDisposable
         }
     }
 
+    // [신규 메서드] SystemState를 Proto 메시지로 변환하여 전송
+    private async Task BroadcastToEncoders(SystemState systemState)
+    {
+        // EncoderServiceImpl의 정적 메서드를 호출하거나, DI로 주입받은 서비스를 사용
+        await EncoderServiceImpl.BroadcastStateAsync(protoState => 
+        {
+            // SystemState(Domain) -> ServerState(Proto) 매핑
+            protoState.ShouldRecord = systemState.IsRecording;
+            protoState.RecordingFileName = systemState.RecordingFileName;
+            
+            protoState.ResetTrigger = systemState.ResetTrigger;
+            protoState.StartGame = systemState.StartGameTrigger;
+            
+            protoState.LapText = systemState.LapText ?? "";
+            protoState.Last200MText = systemState.Last200MText ?? "";
+            protoState.UpdateCorner = systemState.UpdateCorner;
+            protoState.RoundInfo = systemState.RoundInfo;
+        });
+    }
+    
     private ControlCommand OptimizeStepCommand(ControlCommand currentCmd)
     {
         if (currentCmd.CommandId != ControlCommandId.StepForward &&
