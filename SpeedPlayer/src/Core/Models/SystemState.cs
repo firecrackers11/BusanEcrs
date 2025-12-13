@@ -12,6 +12,7 @@ public class SystemState
     private int _prevCorner;
     private bool _gameEnd = false;
 
+    public int SelectedDate { get; set; } = int.Parse(DateTime.UtcNow.ToString("yyyyMMdd"));
     public SystemMode CurrentMode { get; set; }
     public DateTime LastModeChangeAt { get; set; }
     public Dictionary<int, ChannelStatus> Channels { get; set; } = new();
@@ -74,6 +75,7 @@ public class SystemState
             SelectedCamera = CalculateCameraBitmask(),
             CornerData = cornerData,
             Speed = this.Speed,
+            SelectedDate = this.SelectedDate,
         };
     }
 

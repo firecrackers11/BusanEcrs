@@ -53,6 +53,7 @@ public sealed class CoreBackend : ICoreBackend
         switch (cmd.CommandId)
         {
             case ControlCommandId.TogglePlayback:
+                _state.InitSpeed();
                 await ExecuteTogglePlaybackCommand();
                 break;
             
@@ -217,6 +218,7 @@ public sealed class CoreBackend : ICoreBackend
                     _state.SelectedRound = cmd.IntValue;
                     // TODO. 재생 중 라운드가 바뀌면 재생을 멈추고 해당 라운드를 읽어와야한다.
                     _player.Stop();
+                    await SwitchToPlaybackMode(playNow: false);
                 }
                 else if (_state.CurrentMode == SystemMode.Recording)
                 {
@@ -260,14 +262,35 @@ public sealed class CoreBackend : ICoreBackend
 
             case ControlCommandId.SelectCamera:
             {
-                var channel = _state.Channels.Values.FirstOrDefault(x => x.ChannelNumber == cmd.IntValue);
-                if (channel != null)
+                var incomingChannelNumber = cmd.IntValue;
+                var targetChannel = _state.Channels.Values
+                    .FirstOrDefault(x => x.ChannelNumber == incomingChannelNumber);
+                
+                if (targetChannel == null)
                 {
-                    channel.IsSelected = !channel.IsSelected;
+                    break;
                 }
+                
+                // 4. 모든 채널의 선택 상태를 해제합니다.
+                foreach (var channel in _state.Channels.Values)
+                {
+                    channel.IsSelected = false;
+                }
+
+                // 5. 명령으로 들어온 채널만 선택합니다. (targetChannel은 이미 위에서 찾았음)
+                targetChannel.IsSelected = true;
+    
                 break;
             }
 
+            case ControlCommandId.AllCamera:
+                foreach (var channel in _state.Channels.Values)
+                {
+                    channel.IsSelected = true;
+                }
+                
+                break;
+            
             case ControlCommandId.CornetData:
             {
                 var cornerData = cmd.IntValue;
@@ -290,6 +313,24 @@ public sealed class CoreBackend : ICoreBackend
                         });
                 }
 
+                break;
+            }
+
+            case ControlCommandId.SelectDate:
+            {
+                // 1. 값 검증 (간단히)
+                if (cmd.IntValue < 20000101 || cmd.IntValue > 20991231)
+                {
+                    _logger.LogWarning($"Invalid Date received: {cmd.IntValue}");
+                    break;
+                }
+
+                // 2. 상태에 int 그대로 저장 (스냅샷 효율성 UP)
+                _state.SelectedDate = cmd.IntValue; 
+                _logger.LogInformation($"Date Selected (int): {_state.SelectedDate}");
+
+                // (선택 사항) 날짜를 바꿨으니 즉시 해당 날짜의 파일을 찾거나 모드를 전환해야 한다면?
+                // if (_state.CurrentMode == SystemMode.Playback) { ... }
                 break;
             }
             
@@ -356,16 +397,31 @@ public sealed class CoreBackend : ICoreBackend
 
     private async Task ExecuteTogglePlaybackCommand()
     {
+        var channelNumbers = SelectedChannelNumbers();
+
+        // 1. 라이브 모드인 경우: 재생 모드로 전환하되, 토글 키를 눌렀으므로 '즉시 재생' 시작
         if (_state.CurrentMode == SystemMode.Live)
         {
-            await SwitchToPlaybackMode();
+            // 토글 버튼으로 진입 시에는 바로 재생(true)
+            await SwitchToPlaybackMode(playNow: false);
         }
+        // 2. 이미 재생 모드인 경우: 실제 플레이어 상태 확인
         else if (_state.CurrentMode == SystemMode.Playback)
         {
-            if (_state.IsPaused)
-                ResumePlayback();
-            else
+            // 플레이어들에게 직접 물어봅니다. 하나라도 돌고 있으면 '멈춤'이 필요합니다.
+            bool isActuallyPlaying = _player.IsAnyPlaying(channelNumbers);
+
+            if (isActuallyPlaying)
+            {
+                // 돌고 있으니 멈춥니다.
                 ExecutePause();
+            }
+            else
+            {
+                // 멈춰 있으니 돌립니다.
+                // 단순히 ResumePlayback()만 호출하면 됩니다.
+                ResumePlayback();
+            }
         }
     }
     
@@ -378,7 +434,7 @@ public sealed class CoreBackend : ICoreBackend
         _state.IsPaused = false;
         if (_state.CurrentMode == SystemMode.Live)
         {
-            await SwitchToPlaybackMode();
+            await SwitchToPlaybackMode(false);
         }
         else if (_state.CurrentMode == SystemMode.Playback)
         { 
@@ -393,33 +449,53 @@ public sealed class CoreBackend : ICoreBackend
         _player.Pause(channels.Select(x => x.ChannelNumber));
     }
 
-    private async Task SwitchToPlaybackMode()
+    // [수정] SwitchToPlaybackMode 리팩토링: playNow 파라미터 추가
+    // playNow = true: 파일 로드 후 즉시 재생 (Toggle, Play 버튼)
+    // playNow = false: 파일 로드 후 대기 (라운드 변경, 단순 모드 전환 등)
+    private async Task<bool> SwitchToPlaybackMode(bool playNow)
     {
-        _logger.LogInformation("Switching from Live to Playback mode. Searching for files...");
+        _logger.LogInformation($"Switching to Playback mode. PlayNow: {playNow}");
 
-        // 1. 파일 탐색 (재시도 로직 포함)
-        // cornerFiles는 이제 List<string> 입니다.
+        // 1. 파일 탐색 (기존 로직 유지)
         var (videoFiles, cornerFiles) = await FindPlayableFilesAsync();
 
         if (videoFiles.Count == 0)
         {
-            _logger.LogError("Timeout: Failed to find recording files after retries.");
-            return;
+            _logger.LogError("Timeout: Failed to find recording files.");
+            return false;
         }
 
-        // 2. 코너 데이터 로드 (List<string> 전달)
+        // 2. 코너 데이터 로드
         await LoadCornerDataAsync(cornerFiles);
 
-        // 3. 플레이어 재생 시작 및 하드웨어 전환
-        var channelNumbers = videoFiles.Select(x => x.ChannelNumber).ToList();
-
+        // 3. 파일 열기 (FileOpen은 로드만 하고 재생은 안 함)
+        // TODO. 파일 오픈에 실패했을 경우 false 리턴하도록 해야한다.
         _player.FileOpen(videoFiles);
-        _player.Play(channelNumbers);
-
+        
+        // 4. 모드 및 하드웨어 전환
         _channels.SwitchAllToFile();
         _state.CurrentMode = SystemMode.Playback;
-    }
 
+        // 5. 재생 여부 결정
+        var channelNumbers = videoFiles.Select(x => x.ChannelNumber).ToList();
+        if (playNow)
+        {
+            _state.IsPaused = false;
+            _player.Play(channelNumbers);
+        }
+        else
+        {
+            // 재생하지 않고 첫 프레임 대기 상태 유지
+            // UI 상태 동기화를 위해 IsPaused를 true로 설정
+            _state.IsPaused = true; 
+            
+            // 필요하다면 Seek(0) 또는 Step으로 화면 갱신을 보장할 수 있음
+            // _player.Seek(channelNumbers, 0); 
+        }
+
+        return true;
+    }
+    
     // 단순 재생 재개
     private void ResumePlayback()
     {
@@ -433,25 +509,29 @@ public sealed class CoreBackend : ICoreBackend
     private async Task<(List<(int ChannelNumber, string Path)> Videos, List<string> CornerFiles)> FindPlayableFilesAsync()
     {
         var channels = SelectedChannels().ToList();
-        int maxRetries = 10;
+        int maxRetries = 1;
         int delayMs = 500;
 
         _logger.LogInformation(string.Join(",", channels.Select(x => x.ChannelNumber)));
 
+        // [수정] 상태에 저장된 int 날짜를 가져옵니다. (기본값 0이면 오늘 날짜 등 예외처리)
+        int targetDateInt = _state.SelectedDate;
+        DateTime searchDate = GetSelectedDate();
+        
         var selectedRound = _state.SelectedRound;
         for (int i = 0; i < maxRetries; i++)
         {
             // 영상 파일 찾기
             var currentAttemptFiles = channels.Select(x =>
                     (x.ChannelNumber,
-                        FileFinder.FindLatestFile(_logger, x.RecordedDirectory, DateTime.Now,
+                        FileFinder.FindLatestFile(_logger, x.RecordedDirectory, searchDate,
                             round: selectedRound, x.CameraName, ".mp4")))
                 .ToList();
 
             // [수정됨] 코너 데이터 파일 찾기: FirstOrDefault 제거하고 Where로 유효한 것 모두 수집
             var currentAttemptCornerFiles = channels
                 .Select(x =>
-                    FileFinder.FindLatestFile(_logger, x.RecordedDirectory, DateTime.Now, round: selectedRound, x.CameraName,
+                    FileFinder.FindLatestFile(_logger, x.RecordedDirectory, searchDate, round: selectedRound, x.CameraName,
                         ".txt"))
                 .Where(path => !string.IsNullOrEmpty(path) && File.Exists(path))
                 .ToList();
@@ -611,4 +691,32 @@ private async Task LoadCornerDataAsync(List<string> filePaths)
         return true;
     }
 
+    private DateTime GetSelectedDate()
+    {
+        // [수정] 상태에 저장된 int 날짜를 가져옵니다. (기본값 0이면 오늘 날짜 등 예외처리)
+        int targetDateInt = _state.SelectedDate;
+        DateTime searchDate;
+
+        // int -> DateTime 변환 (파일 검색용 임시 변수)
+        if (targetDateInt > 0)
+        {
+            int y = targetDateInt / 10000;
+            int m = (targetDateInt % 10000) / 100;
+            int d = targetDateInt % 100;
+            try 
+            {
+                searchDate = new DateTime(y, m, d);
+            }
+            catch 
+            {
+                searchDate = DateTime.Now; // 변환 실패 시 오늘 날짜 Fallback
+            }
+        }
+        else
+        {
+            searchDate = DateTime.Now; // 날짜 선택 안 됐으면 오늘 날짜
+        }
+        
+        return searchDate;
+    }
 }

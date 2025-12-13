@@ -10,6 +10,7 @@ using System.Reactive.Linq;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia;
 using Avalonia.Threading;
+using System.Globalization;
 
 namespace SpeedPlayerGui.ViewModels;
 
@@ -20,6 +21,7 @@ public class MainWindowViewModel : ViewModelBase
     private readonly ControllerClient _client;
 
     // 상태 프로퍼티
+    private int _selectedDateInt = int.Parse(DateTime.Now.ToString("yyyyMMdd"));
     private string _selectedDate = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
     private int _selectedRound;
     private int _selectedLap;
@@ -110,9 +112,9 @@ public class MainWindowViewModel : ViewModelBase
 
             // UI 표시용(기존 string 프로퍼티 유지)
             SelectedDate = date.Value.ToString("yyyy-MM-dd");
-
             // 서버 전송용: int(yyyymmdd)로 보내면 기존 패턴과 동일 (round/lap처럼 int)
             var yyyymmdd = int.Parse(date.Value.ToString("yyyyMMdd"));
+            _selectedDateInt = yyyymmdd;
             _inputAdapter.Send(ControlCommandId.SelectDate, yyyymmdd);
         }, outputScheduler: RxApp.MainThreadScheduler);
 
@@ -488,6 +490,16 @@ public class MainWindowViewModel : ViewModelBase
             _wasRecording = state.IsRecording;
 
             CornerData = state.CornerData;
+            
+            if (_selectedDateInt != state.SelectedDate)
+            {
+                if (DateTime.TryParseExact(state.SelectedDate.ToString(), "yyyyMMdd", 
+                        CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime selectedDate))
+                {
+                    _selectedDateInt = state.SelectedDate;
+                    SelectedDate = selectedDate.ToString("yyyy-MM-dd");
+                }
+            }
         }
     }
 

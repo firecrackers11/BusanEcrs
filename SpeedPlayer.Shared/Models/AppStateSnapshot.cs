@@ -62,4 +62,7 @@ public class AppStateSnapshot
     
     [ProtoMember(16)]
     public double Speed { get; set; } = 0.0;
+    
+    [ProtoMember(17)]
+    public int SelectedDate  { get; set; } = 0;
 }

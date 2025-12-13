@@ -50,8 +50,14 @@ public class MultiPlayerController
                     continue;
                 }
 
-                videoPlayer.LoadFile(fullPath);//ch.filepath);
-                _logger.LogInformation("File Open: {ChannelId}, {FilePath}", videoPlayer.PlayerId, fullPath);
+                if (videoPlayer.LoadFile(fullPath) == false)
+                {
+                    _logger.LogInformation("File Open fail: {ChannelId}, {FilePath}", videoPlayer.PlayerId, fullPath);
+                }
+                else
+                {
+                    _logger.LogInformation("File Open: {ChannelId}, {FilePath}", videoPlayer.PlayerId, fullPath);
+                }
             }
             catch (Exception e)
             {
@@ -109,7 +115,7 @@ public class MultiPlayerController
 
     public long ElapsedTime(IEnumerable<int>? channels)
     {
-        var players = ResolvePlayers(channels).ToList();
+        var players = ResolvePlayers(channels).Where(x => x.IsLoaded);
 
         // 플레이어가 하나도 없으면 0
         if (players is null) return 0;
@@ -124,6 +130,13 @@ public class MultiPlayerController
         return master.ElapsedTime;
     }
 
+    public bool IsAnyPlaying(IEnumerable<int>? channels)
+    {
+        var targetPlayers = ResolvePlayers(channels);
+        // VideoFilePlayer.IsPlaying 프로퍼티를 직접 확인
+        return targetPlayers.Any(p => p.IsPlaying);
+    }
+    
     private VideoFilePlayer? GetPlayer(int channelId) => _players.FirstOrDefault(p => p.PlayerId == channelId);
 
     private IEnumerable<VideoFilePlayer> ResolvePlayers(IEnumerable<int>? channelIds)

@@ -96,12 +96,12 @@
                     Command="{Binding SelectCameraCommand}" CommandParameter="1" />
         
         <KeyBinding Gesture="C"
-                    Command="{Binding SelectCameraCommand}" CommandParameter="3" />
+                    Command="{Binding SelectCameraCommand}" CommandParameter="2" />
         
         <KeyBinding Gesture="V"
-                    Command="{Binding SelectCameraCommand}" CommandParameter="2" /> 
+                    Command="{Binding SelectCameraCommand}" CommandParameter="3" /> 
         
-        <KeyBinding Gesture="V"
+        <KeyBinding Gesture="B"
                     Command="{Binding AllCameraCommand}" />
         
         <!-- <KeyBinding Gesture="X" -->
@@ -145,7 +145,7 @@
             <Setter Property="Width" Value="80"/>
         </Style>
 
-        <Style Selector="ToggleButton.toggle-control">
+        <Style Selector="ToggleButton.toggle-control, Button.toggle-control">
             <Setter Property="Margin" Value="2" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Height" Value="30" />
@@ -164,13 +164,16 @@
             </Setter>
             <Setter Property="BorderThickness" Value="0"/>
         </Style>
-        <Style Selector="ToggleButton.toggle-control:checked /template/ ContentPresenter">
-            <Setter Property="Background" Value="#00FF7F"/> <Setter Property="Foreground" Value="Black"/>
-        </Style>
-        <Style Selector="ToggleButton.toggle-control:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#444444"/>
+
+        <Style Selector="ToggleButton.toggle-control:checked /template/ ContentPresenter, Button.toggle-control.selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="#00FF7F"/> 
+            <Setter Property="TextBlock.Foreground" Value="Black"/>
         </Style>
 
+        <Style Selector="ToggleButton.toggle-control:pointerover /template/ ContentPresenter, Button.toggle-control:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#444444"/>
+        </Style>
+        
         <!-- RadioButton 스타일 (ToggleButton과 동일하게) -->
         <Style Selector="RadioButton.radio-control">
             <Setter Property="Margin" Value="2" />
@@ -458,10 +461,10 @@
                              <StackPanel Grid.Column="0" Orientation="Horizontal">
                                 <TextBlock Text="CAMERAS" Classes="label-text"/>
                                 <StackPanel Orientation="Horizontal">
-                                    <ToggleButton Content="CAM1" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="0" IsChecked="{Binding IsCamera1Selected, Mode=OneWay}" />
-                                    <ToggleButton Content="CAM2" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="1" IsChecked="{Binding IsCamera2Selected, Mode=OneWay}" />
-                                    <ToggleButton Content="CAM3" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="2" IsChecked="{Binding IsCamera3Selected, Mode=OneWay}" />
-                                    <ToggleButton Content="EC" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="3" IsChecked="{Binding IsCamera4Selected, Mode=OneWay}" />
+                                    <Button Content="CAM1" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="0" Classes.selected="{Binding IsCamera1Selected}" />
+                                    <Button Content="CAM2" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="1" Classes.selected="{Binding IsCamera2Selected}" />
+                                    <Button Content="CAM3" Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="2" Classes.selected="{Binding IsCamera3Selected}" />
+                                    <Button Content="EC"   Classes="toggle-control" Command="{Binding SelectCameraCommand}" CommandParameter="3" Classes.selected="{Binding IsCamera4Selected}" />
                                     <Button Content="ALL" Classes="control-button" Width="50" Command="{Binding AllCameraCommand}" />
                                 </StackPanel>
                              </StackPanel>
