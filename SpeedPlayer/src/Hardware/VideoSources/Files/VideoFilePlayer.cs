@@ -24,10 +24,13 @@ public class VideoFilePlayer : IVideoSource, IDisposable
     {
         get
         {
-            var fps = FrameRate;
-            if (fps <= 0.0) return 0;
-            var ms = (_currentFrameIndex / fps) * 1000.0;
-            return (long)Math.Round(ms, MidpointRounding.AwayFromZero);
+            lock (_lock)
+            {
+                var fps = FrameRate;
+                if (fps <= 0.0) return 0;
+                var ms = (_currentFrameIndex / fps) * 1000.0;
+                return (long)Math.Round(ms, MidpointRounding.AwayFromZero);
+            }
         }
     }
 

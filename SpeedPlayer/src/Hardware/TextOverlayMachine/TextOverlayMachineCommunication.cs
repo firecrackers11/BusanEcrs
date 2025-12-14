@@ -178,15 +178,14 @@ public class TextOverlayMachineCommunication : IAsyncDisposable
             {
                 await LapTimeReceived(lapTime);
             }
+        }
+        else if (IsFinishTime(command) is (true, var finishTime))
+        {
+            _logger.LogInformation("finishTime received:{Message}", finishTime);
 
-            if (IsFinishTime(command) is (true, var finishTime))
+            if (FinishTimeReceived != null)
             {
-                _logger.LogInformation("finishTime received:{Message}", finishTime);
-
-                if (FinishTimeReceived != null)
-                {
-                    await FinishTimeReceived(finishTime);
-                }
+                await FinishTimeReceived(finishTime);
             }
         }
     }
@@ -254,7 +253,7 @@ public class TextOverlayMachineCommunication : IAsyncDisposable
     {
         string cleanData = CleanData(data);
 
-        if (cleanData.StartsWith("FIN"))
+        if (cleanData.Contains("FIN"))
         {
             // "FIN" 제거 후 나머지 문자열 그대로 반환
             // 예: "FIN_200M 10.12" -> "200M 10.12"

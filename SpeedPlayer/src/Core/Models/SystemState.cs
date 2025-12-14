@@ -86,6 +86,16 @@ public class SystemState
             CornerData = cornerData,
             Speed = this.Speed,
             SelectedDate = this.SelectedDate,
+            
+            RecordingFileName = this.RecordingFileName,
+            
+            ResetTrigger = this.ResetTrigger,
+            StartGameTrigger = this.StartGameTrigger,
+            
+            LapText = this.LapText,
+            Last200MText = this.Last200MText,
+            UpdateCorner = this.UpdateCorner,
+            RoundInfo = this.RoundInfo,
         };
     }
 
@@ -123,43 +133,56 @@ public class SystemState
 
     public bool UpdateCornerAndLap(int corner)
     {
+        // 1. 레이스 시작 전 (첫 진입 감지)
         if (_isFirstCorner)
         {
-            if (corner == (int)Corner.C1)
+            // [요구사항] 0(Home)이 아닌 모든 값은 게임 시작으로 간주
+            if (corner != (int)Corner.Home)
             {
                 _isFirstCorner = false;
+                _prevCorner = corner;
                 CornerInRacing = corner;
+                // Lap은 0부터 시작하므로 여기서 증가시키지 않음
+                Console.WriteLine($"[Start] Game Started! First Corner: {corner}, Lap: {LapInRacing}");
                 return true;
             }
-            else
-                return false;
+            return false; // 아직 0(Home)에 있음
         }
-        else if (_gameEnd == false)
+        // 2. 레이스 진행 중
+        else if (!_gameEnd)
         {
             UpdateLap(corner);
-            if (_gameEnd) return false;
             CornerInRacing = corner;
             return true;
         }
-        else
-            return false;
+            
+        return false;
     }
-    
+
     private void UpdateLap(int corner)
     {
-        if (!_isFirstCorner && _prevCorner == (int)Corner.Home && corner == (int)Corner.C1)
+        // [요구사항] 현재 값이 이전 값보다 작아지는 순간 (Wrap-around) 감지
+        // 단, 노이즈(3->2) 방지를 위해 차이가 임계값보다 커야 함
+        if (corner < _prevCorner)
         {
-            var lap = LapInRacing;
-            lap++;
-            if (lap >= 5)
+            int diff = _prevCorner - corner;
+
+            if (diff >= LAP_INCREMENT_THRESHOLD)
             {
-                _gameEnd = true;
-                _prevCorner = corner;
-                return;
+                LapInRacing++;
+                Console.WriteLine($"[Lap UP] Wrap-around detected ({_prevCorner} -> {corner}, Diff: {diff}). New Lap: {LapInRacing}");
+
+                // 종료 조건 체크
+                if (LapInRacing >= MAX_LAPS)
+                {
+                    _gameEnd = true;
+                    Console.WriteLine("[Finish] Game Ended!");
+                }
             }
             else
             {
-                LapInRacing = lap;
+                // 차이가 작으면 뒷걸음질(Jitter)로 간주하고 무시
+                Console.WriteLine($"[Jitter Ignored] Backward movement ({_prevCorner} -> {corner}, Diff: {diff})");
             }
         }
 
@@ -167,10 +190,10 @@ public class SystemState
     }
 
     // 1. 미리 정의된 속도 단계 (0.2 ~ 16.0)
-    private readonly double[] _speedSteps = { 0.2, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0 };
+    private readonly double[] _speedSteps = { -16.0, -8.0, -4.0, -2.0, -1.0, -0.5, -0.2, 0.2, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0 };
 
     // 현재 속도의 인덱스 (기본값: 1.0이 있는 인덱스 2)
-    private int _currentIndex = 2;
+    private int _currentIndex = 9;
 
     /// <summary>
     /// 현재 속도 값을 반환하는 프로퍼티
@@ -208,10 +231,14 @@ public class SystemState
     /// </summary>
     public void InitSpeed()
     {
-        // 1.0이 위치한 인덱스로 강제 설정
-        _currentIndex = 2; 
-        
-        // 만약 1.0의 위치가 바뀔 수 있다면 아래처럼 찾는 방식도 가능합니다.
-        // _currentIndex = System.Array.IndexOf(_speedSteps, 1.0);
+        int foundIndex = Array.IndexOf(_speedSteps, 1.0);
+        if (foundIndex >= 0)
+        {
+            _currentIndex = foundIndex;
+        }
+        else
+        {
+            _currentIndex = 9; // Fallback
+        }
     }
 }

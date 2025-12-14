@@ -65,4 +65,25 @@ public class AppStateSnapshot
     
     [ProtoMember(17)]
     public int SelectedDate  { get; set; } = 0;
+    
+    [ProtoMember(18)]
+    public long ResetTrigger { get; set; } = 0;
+    
+    [ProtoMember(19)]
+    public long StartGameTrigger { get; set; } = 0;
+    
+    [ProtoMember(20)]
+    public string LapText { get; set; } = "";
+    
+    [ProtoMember(21)]
+    public string Last200MText { get; set; } = "";
+    
+    [ProtoMember(22)]
+    public string RecordingFileName { get; set; } = "";
+    
+    [ProtoMember(23)]
+    public string UpdateCorner { get; set; } = "";
+
+    [ProtoMember(24)]
+    public string RoundInfo { get; set; } = "";
 }

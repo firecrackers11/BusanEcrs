@@ -128,7 +128,8 @@ public sealed class CoreBackend : ICoreBackend
                 
                 _state.IsRecording = true;
                 _state.RecordingStartTime = DateTime.Now;
-
+                _state.CornerDataInRacing = "";
+                
                 int currentRound = _state.SelectedRound;
                 if (!_state.RecordingIndexPerRound.ContainsKey(currentRound))
                     _state.RecordingIndexPerRound[currentRound] = 0;
@@ -304,7 +305,7 @@ public sealed class CoreBackend : ICoreBackend
             {
                 _logger.LogInformation("reset game {CmdText}", cmd.TextData);
                 _state.InitCornerData();
-                _state.RoundInfo = UpdateRoundInfo(_state.RoundInfo, "01-01 00:00:00");
+                _state.RoundInfo = UpdateRoundInfo(cmd.TextData, "LAP 00~00 00:00:00");
                 _state.CornerDataInRacing = "";
                 _state.ResetTrigger++; // [중요] 카운터 증가
                 _state.LapText = ""; // 텍스트 초기화
@@ -328,6 +329,7 @@ public sealed class CoreBackend : ICoreBackend
             }
             
             case ControlCommandId.UpdateLast200m:
+                _logger.LogInformation("last 200m {TextData}", cmd.TextData);
                 _state.Last200MText = cmd.TextData;
                 break;
         }
@@ -434,6 +436,7 @@ public sealed class CoreBackend : ICoreBackend
 
         // 5. 재생 여부 결정
         var channelNumbers = videoFiles.Select(x => x.ChannelNumber).ToList();
+        _player.SetSpeed(channelNumbers, 1.0);
         if (playNow)
         {
             _state.IsPaused = false;
@@ -678,47 +681,51 @@ private async Task LoadCornerDataAsync(List<string> filePaths)
 
     private string UpdateRoundInfo(string roundInfo, string newRoundInfo)
     {
-        // 1. 기본 유효성 검사 (null 체크 및 길이 체크)
+        // 1. 기본 유효성 검사
         if (string.IsNullOrEmpty(roundInfo) || roundInfo.Length < 2) return roundInfo;
         if (string.IsNullOrEmpty(newRoundInfo)) return roundInfo;
 
         try
         {
-            // 2. newRoundInfo 파싱 ("01-05 00:00:12" 형태라고 가정)
+            // 2. newRoundInfo 파싱 (예: "LAP 04~05  0:18.27")
+        
+            // 2-1. 물결('~')을 기준으로 분리 -> ["LAP 04", "05  0:18.27"]
+            string[] tildeParts = newRoundInfo.Split('~');
+        
+            // 물결이 없거나 형식이 맞지 않으면 원본 반환
+            if (tildeParts.Length < 2) return roundInfo;
 
-            // 2-1. 공백으로 분리 -> ["01-05", "00:00:12"]
-            string[] spaceParts = newRoundInfo.Split(' ');
+            // 2-2. 물결 뒷부분 가져오기 ("05  0:18.27") 및 앞뒤 공백 제거
+            string afterTilde = tildeParts[1].Trim();
+
+            // 2-3. 공백으로 다시 분리하여 가장 앞에 있는 숫자("05")만 추출
+            // 공백이 여러 개일 수 있으므로 RemoveEmptyEntries 옵션 사용
+            string[] spaceParts = afterTilde.Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+        
             if (spaceParts.Length == 0) return roundInfo;
 
-            // 앞부분("01-05")만 가져옵니다.
-            string lapCornerPart = spaceParts[0];
+            string targetCornerStr = spaceParts[0]; // "05"
 
-            // 2-2. 하이픈(-)으로 분리 -> ["01", "05"]
-            string[] numberParts = lapCornerPart.Split('-');
-
-            // 포맷이 맞지 않으면(하이픈이 없거나 등) 원본 반환
-            if (numberParts.Length < 2) return roundInfo;
-
-            // 뒤에 있는 숫자("05")가 우리가 원하는 Corner 정보입니다.
-            string targetCornerStr = numberParts[1];
-
-            // 3. 추출한 숫자를 변환하고 1 증가
+            // 3. 숫자 변환 및 범위 체크 (01 ~ 05)
             if (int.TryParse(targetCornerStr, out int number))
             {
-                number++; // 1 증가 (5 -> 6)
+                number++;
+                // [요구사항] 1~5 사이의 값인지 확인
+                if (number >= 1 && number <= 5)
+                {
+                    // 4. 새로운 접미사 생성 (그대로 사용)
+                    string newSuffix = number.ToString("D2");
 
-                // 4. 새로운 접미사 생성 ("06")
-                string newSuffix = number.ToString("D2");
-
-                // 5. roundInfo의 마지막 2자리를 교체
-                // 앞부분(전체 길이 - 2) + 새 뒷부분
-                string targetPrefix = roundInfo.Substring(0, roundInfo.Length - 2);
-                return targetPrefix + newSuffix;
+                    // 5. roundInfo의 마지막 2자리를 교체
+                    // 예: "2025-05-01 00-00-01" -> "2025-05-01 00-00-" + "05"
+                    string targetPrefix = roundInfo.Substring(0, roundInfo.Length - 2);
+                    return targetPrefix + newSuffix;
+                }
             }
         }
         catch
         {
-            // 파싱 중 예상치 못한 에러 발생 시 원본 유지
+            // 파싱 중 에러 발생 시 안전하게 원본 반환
         }
 
         return roundInfo;

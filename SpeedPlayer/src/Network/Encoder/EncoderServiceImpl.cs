@@ -88,37 +88,48 @@ public class EncoderServiceImpl : EncoderService.EncoderServiceBase
     }
 
     // [CoreBackend에서 호출] 서버 상태가 변경되었음을 알림
+    // EncoderServiceImpl.cs
+
+    // EncoderServiceImpl.cs
+
     public static async Task BroadcastStateAsync(Action<ServerState> updateAction)
     {
-        ServerState newState;
+        // 1. 현재 최신 상태를 복제 (기존 상태를 기반으로 수정하기 위해)
+        ServerState newState = _lastKnownState.Clone();
 
-        // 1. 상태 업데이트 (Thread-safe)
-        lock (_stateLock)
-        {
-            updateAction(_lastKnownState);
-            
-            // 버전 자동 증가 (변경이 있을 때마다 버전업)
-            _lastKnownState.StateVersion++;
-            
-            // 복사본 생성 (전송 중 변경 방지)
-            newState = _lastKnownState.Clone();
-        }
+        // [중요] 2. 매개변수로 받은 업데이트 로직을 실제로 실행
+        // 이 줄이 있어야 외부에서 요청한 변경사항(녹화 시작, 랩타임 갱신 등)이 반영됩니다.
+        updateAction(newState);
 
-        // 2. 모든 구독자에게 비동기 전송
-        // (실제 프로덕션에서는 블로킹 방지를 위해 Channel 등을 사용하는 것이 좋음)
+        // 3. 변경된 상태를 메모리에 저장 (다음 호출을 위해)
+        _lastKnownState = newState;
+
+        // 4. 모든 인코더에게 병렬 전송 (타임아웃 적용)
         var tasks = _subscribers.Select(async pair =>
         {
             try
             {
-                await pair.Value.WriteAsync(newState);
+                // 근거리 통신이므로 200ms(0.2초)로 타임아웃 설정
+                using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+            
+                // gRPC 전송 시도 (.WaitAsync는 .NET 6 이상에서 지원)
+                await pair.Value.WriteAsync(newState).WaitAsync(cts.Token);
+            }
+            catch (TimeoutException)
+            {
+                // 0.2초 무응답 시 즉시 포기하여 서버 멈춤 방지
+                Console.WriteLine($"[Timeout] {pair.Key} is slow/disconnected. Skipping...");
+            
+                // (선택사항) 계속 타임아웃 나면 명단에서 제거
+                // _subscribers.TryRemove(pair.Key, out _); 
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Failed to send state to {pair.Key}: {ex.Message}");
-                _subscribers.TryRemove(pair.Key, out _);
+                Console.WriteLine($"[Error] Failed to send to {pair.Key}: {ex.Message}");
             }
         });
 
+        // 모든 전송 작업이 끝날 때까지 대기 (최대 0.2초 소요)
         await Task.WhenAll(tasks);
     }
 }

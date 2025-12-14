@@ -50,6 +50,9 @@ public sealed class CommandDrivenCore : IAsyncDisposable
 
     private async Task LoopAsync(CancellationToken ct)
     {
+        AppStateSnapshot snapshot1;
+        AppStateSnapshot snapshot2;
+            
         while (await _q.Reader.WaitToReadAsync(ct).ConfigureAwait(false))
         {
             try
@@ -75,16 +78,19 @@ public sealed class CommandDrivenCore : IAsyncDisposable
                         await _backend.Execute(cmd);
 
                         var newState = _backend.GetState();
-                        await BroadcastToEncoders(newState);
-                        PublishState(newState.ToSnapshot());
-                        PublishResult(cmd, ControlResult.Ok());
-
+                        snapshot1 = newState.ToSnapshot();
+                        snapshot2 = newState.ToSnapshot();
+                        
                         _logger.LogInformation("done command execute {Command}", cmd);
                     }
                     finally
                     {
                         _backendLock.Release();
                     }
+                    
+                    await BroadcastToEncoders(snapshot1);
+                    PublishState(snapshot2);
+                    PublishResult(cmd, ControlResult.Ok());
                 }
             }
             catch (OperationCanceledException) { break; }
@@ -132,22 +138,22 @@ public sealed class CommandDrivenCore : IAsyncDisposable
     }
 
     // [신규 메서드] SystemState를 Proto 메시지로 변환하여 전송
-    private async Task BroadcastToEncoders(SystemState systemState)
+    private async Task BroadcastToEncoders(AppStateSnapshot snapshot)
     {
         // EncoderServiceImpl의 정적 메서드를 호출하거나, DI로 주입받은 서비스를 사용
         await EncoderServiceImpl.BroadcastStateAsync(protoState => 
         {
             // SystemState(Domain) -> ServerState(Proto) 매핑
-            protoState.ShouldRecord = systemState.IsRecording;
-            protoState.RecordingFileName = systemState.RecordingFileName;
+            protoState.ShouldRecord = snapshot.IsRecording;
+            protoState.RecordingFileName = snapshot.RecordingFileName;
             
-            protoState.ResetTrigger = systemState.ResetTrigger;
-            protoState.StartGame = systemState.StartGameTrigger;
+            protoState.ResetTrigger = snapshot.ResetTrigger;
+            protoState.StartGame = snapshot.StartGameTrigger;
             
-            protoState.LapText = systemState.LapText ?? "";
-            protoState.Last200MText = systemState.Last200MText ?? "";
-            protoState.UpdateCorner = systemState.UpdateCorner;
-            protoState.RoundInfo = systemState.RoundInfo;
+            protoState.LapText = snapshot.LapText ?? "";
+            protoState.Last200MText = snapshot.Last200MText ?? "";
+            protoState.UpdateCorner = snapshot.UpdateCorner;
+            protoState.RoundInfo = snapshot.RoundInfo;
         });
     }
     
