@@ -21,7 +21,8 @@ public sealed class CommandDrivenCore : IAsyncDisposable
     private readonly ICoreBackend _backend;
     private readonly List<IUiSink> _sinks = new();
     private readonly object _gate = new();
-
+    private Task? _stateLoop;   // 추가
+    
     // [수정 1] 비동기 Lock을 위한 세마포어 추가 (백엔드 동시 접근 방지)
     private readonly SemaphoreSlim _backendLock = new(1, 1);
 
@@ -43,7 +44,7 @@ public sealed class CommandDrivenCore : IAsyncDisposable
     public void Start()
     {
         _loop ??= Task.Run(() => LoopAsync(_cts.Token));
-        Task.Run(() => StateLoopAsync(_cts.Token));
+        _stateLoop ??= Task.Run(() => StateLoopAsync(_cts.Token)); // 추적하도록 변경
     }
 
     public void Enqueue(ControlCommand cmd) => _q.Writer.TryWrite(cmd);
@@ -103,7 +104,8 @@ public sealed class CommandDrivenCore : IAsyncDisposable
 
     private async Task StateLoopAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(85));
+        // 인코더로 나가는 주기를 UI와 다르게 하고 싶으면 85ms 대신 150~250ms 추천
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(85)); // 기존 유지
 
         while (await timer.WaitForNextTickAsync(ct))
         {
@@ -111,28 +113,24 @@ public sealed class CommandDrivenCore : IAsyncDisposable
             {
                 AppStateSnapshot snapshot;
 
-                // [수정 3] 상태 조회 시에도 Lock을 걸어 Execute()와 충돌 방지
-                // WaitAsync에 타임아웃을 두어 데드락이나 긴 대기 방지 (선택 사항)
-                await _backendLock.WaitAsync(ct); 
+                await _backendLock.WaitAsync(ct);
                 try
                 {
-                    // Backend에서 최신 상태를 가져옴
-                    var currentState = _backend.GetState();
-                    snapshot = currentState.ToSnapshot();
+                    snapshot = _backend.GetState().ToSnapshot();
                 }
                 finally
                 {
                     _backendLock.Release();
                 }
 
-                // UI 전송은 Lock 밖에서 수행 (UI 지연이 백엔드 락을 잡지 않도록)
-                PublishState(snapshot);
+                // 락 밖에서 전송 (좋음)
+                PublishState(snapshot);                 // UI
+                await BroadcastToEncoders(snapshot);    // ★ 인코더도 주기적으로 상태 전송
             }
             catch (OperationCanceledException) { break; }
             catch (Exception ex)
             {
-                // [수정 4] 예외 로그 추가 (무시되던 에러 확인)
-                _logger.LogError(ex, "State loop error. UI update failed.");
+                _logger.LogError(ex, "State loop error. UI/Encoder update failed.");
             }
         }
     }
@@ -140,21 +138,24 @@ public sealed class CommandDrivenCore : IAsyncDisposable
     // [신규 메서드] SystemState를 Proto 메시지로 변환하여 전송
     private async Task BroadcastToEncoders(AppStateSnapshot snapshot)
     {
-        // EncoderServiceImpl의 정적 메서드를 호출하거나, DI로 주입받은 서비스를 사용
+        // [수정] 타임아웃 2000ms(2초), 연속 실패 20회까지 봐주도록 설정
         await EncoderServiceImpl.BroadcastStateAsync(protoState => 
-        {
-            // SystemState(Domain) -> ServerState(Proto) 매핑
-            protoState.ShouldRecord = snapshot.IsRecording;
-            protoState.RecordingFileName = snapshot.RecordingFileName;
-            
-            protoState.ResetTrigger = snapshot.ResetTrigger;
-            protoState.StartGame = snapshot.StartGameTrigger;
-            
-            protoState.LapText = snapshot.LapText ?? "";
-            protoState.Last200MText = snapshot.Last200MText ?? "";
-            protoState.UpdateCorner = snapshot.UpdateCorner;
-            protoState.RoundInfo = snapshot.RoundInfo;
-        });
+            {
+                protoState.ShouldRecord = snapshot.IsRecording;
+                protoState.RecordingFileName = snapshot.RecordingFileName;
+        
+                protoState.ResetTrigger = snapshot.ResetTrigger;
+                protoState.StartGame = snapshot.StartGameTrigger;
+        
+                protoState.LapText = snapshot.LapText ?? "";
+                protoState.Last200MText = snapshot.Last200MText ?? "";
+                protoState.UpdateCorner = snapshot.UpdateCorner;
+                protoState.RoundInfo = snapshot.RoundInfo;
+            }, 
+            logger: _logger,                // 로그를 넘겨서 경고 메시지를 볼 수 있게 함
+            perEncoderTimeoutMs: 2000,      // 0.2초 -> 2초로 변경 (네트워크 렉 허용)
+            maxConsecutiveFailuresToDrop: 20 // 3회 -> 20회로 변경 (쉽게 강퇴당하지 않음)
+        );
     }
     
     private ControlCommand OptimizeStepCommand(ControlCommand currentCmd)
@@ -211,13 +212,19 @@ public sealed class CommandDrivenCore : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _cts.CancelAsync();
+
         if (_loop != null)
         {
             try { await _loop.ConfigureAwait(false); } catch { }
         }
-        
+
+        if (_stateLoop != null) // 추가
+        {
+            try { await _stateLoop.ConfigureAwait(false); } catch { }
+        }
+
         _cts.Dispose();
-        _backendLock.Dispose(); // Semaphore 해제
+        _backendLock.Dispose();
     }
 
     public void RemoveSink(IUiSink sink)

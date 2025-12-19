@@ -149,8 +149,8 @@ public class MainWindowViewModel : ViewModelBase
 
         SelectPlayerCommand = ReactiveCommand.Create<object>(param =>
         {
-            var player = param is int i ? i : int.Parse(param?.ToString() ?? "0");
-            _inputAdapter.Send(ControlCommandId.SelectPlayer, player);
+            //var player = param is int i ? i : int.Parse(param?.ToString() ?? "0");
+            //_inputAdapter.Send(ControlCommandId.SelectPlayer, player);
         }, outputScheduler: RxApp.MainThreadScheduler);
 
         // Playback Commands

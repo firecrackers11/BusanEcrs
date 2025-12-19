@@ -1,38 +1,47 @@
 using Grpc.Core;
+using Microsoft.Extensions.Logging;
 using SpeedPlayer.Protos;
 using System.Collections.Concurrent;
 
-public class EncoderServiceImpl : EncoderService.EncoderServiceBase
+public sealed class EncoderServiceImpl : EncoderService.EncoderServiceBase
 {
-    // 현재 접속 중인 인코더들에게 상태를 보내기 위한 큐/채널 관리
-    // Key: EncoderName, Value: ResponseStream Wrapper
-    private static readonly ConcurrentDictionary<string, IServerStreamWriter<ServerState>> _subscribers = new();
-    
-    // 현재 서버의 최신 상태 보관 (새로 접속한 인코더에게 즉시 보내기 위함)
+    private sealed class Subscriber
+    {
+        public IServerStreamWriter<ServerState> Stream { get; }
+        public SemaphoreSlim WriteGate { get; } = new(1, 1);
+        public int ConsecutiveFailures;
+
+        public Subscriber(IServerStreamWriter<ServerState> stream)
+        {
+            Stream = stream;
+        }
+    }
+
+    // Key: EncoderName
+    private static readonly ConcurrentDictionary<string, Subscriber> _subscribers = new();
+
+    // 최신 상태(새 접속 인코더에게 즉시 전달)
     private static ServerState _lastKnownState = new();
     private static readonly object _stateLock = new();
 
-    private ILogger<EncoderServiceImpl> _logger;
-    
+    private readonly ILogger<EncoderServiceImpl> _logger;
+
     public EncoderServiceImpl(ILogger<EncoderServiceImpl> logger)
     {
         _logger = logger;
     }
-    
+
     public override async Task ConnectStream(
         IAsyncStreamReader<EncoderState> requestStream,
         IServerStreamWriter<ServerState> responseStream,
         ServerCallContext context)
     {
         string? currentEncoderName = null;
-        string peer = context.Peer; // 접속한 클라이언트의 IP 주소 등 식별자
-
-        // [로그 1] 접속 시도 알림
-        Console.WriteLine($"[Server] Connection request from: {peer}");
+        var peer = context.Peer;
 
         try
         {
-            // 1. 초기 접속 시 현재 최신 상태를 즉시 전송 (State Re-sync)
+            // 1) 초기 상태 즉시 전송
             ServerState initialState;
             lock (_stateLock)
             {
@@ -40,96 +49,126 @@ public class EncoderServiceImpl : EncoderService.EncoderServiceBase
             }
 
             await responseStream.WriteAsync(initialState);
+            _logger.LogInformation("[EncoderService] Initial state sent to {Peer}. Waiting for encoder states...", peer);
 
-            // [로그 2] 초기 상태 전송 완료
-            Console.WriteLine($"[Server] Initial state sent to {peer}. Waiting for encoder name...");
-
-            // 2. 클라이언트(인코더)로부터 오는 상태(EncoderState) 수신 루프
-            await foreach (var clientState in requestStream.ReadAllAsync())
+            // 2) 인코더에서 들어오는 상태 수신
+            await foreach (var clientState in requestStream.ReadAllAsync(context.CancellationToken))
             {
-                // 인코더 이름 식별 (최초 1회 혹은 변경 시)
-                if (!string.IsNullOrEmpty(clientState.EncoderName))
+                if (!string.IsNullOrWhiteSpace(clientState.EncoderName))
                 {
-                    // 이름이 처음 등록되거나 변경되었을 때만 로그 출력
+                    // 이름이 새로 들어왔거나 바뀌면 등록/갱신
                     if (currentEncoderName != clientState.EncoderName)
                     {
                         currentEncoderName = clientState.EncoderName;
-                        _logger.LogInformation("[Server] Encoder Registered: '{CurrentEncoderName}' (at {Peer})", currentEncoderName, peer);
+                        _subscribers[currentEncoderName] = new Subscriber(responseStream);
+                        _logger.LogInformation("[EncoderService] Encoder registered: {Encoder} ({Peer})", currentEncoderName, peer);
                     }
-
-                    _subscribers.AddOrUpdate(currentEncoderName, responseStream, (k, v) => responseStream);
-
-                    // (선택) 상태 수신 확인 로그 (너무 자주 찍힐 수 있으므로 필요시 주석 해제)
-                    // Console.WriteLine($"[Server] Received State from {currentEncoderName}: Rec={clientState.IsRecording}");
                 }
+
+                // 여기서 clientState를 이용해 서버 내부 상태를 갱신하고 싶다면 갱신 로직 추가 가능
+                // (현재 파일의 역할이 "서버 -> 인코더 상태 브로드캐스트"가 핵심이라면 비워둬도 OK)
             }
         }
         catch (OperationCanceledException)
         {
-            _logger.LogError("[Server] Operation Canceled (Client disconnected): {Peer}", peer);
+            // 정상적인 연결 종료/취소 케이스가 대부분
+            _logger.LogInformation("[EncoderService] Stream cancelled: {Encoder} ({Peer})", currentEncoderName ?? "unknown", peer);
+        }
+        catch (RpcException ex) when (ex.StatusCode is StatusCode.Cancelled or StatusCode.Unavailable)
+        {
+            _logger.LogInformation("[EncoderService] Stream ended: {Encoder} ({Peer}) - {Status}",
+                currentEncoderName ?? "unknown", peer, ex.StatusCode);
         }
         catch (Exception ex)
         {
-            // [로그 3] 예외 발생 시 (매우 중요)
-            _logger.LogError("[Server] Error with connection {Peer}: {Exception}", peer, ex);
+            _logger.LogError(ex, "[EncoderService] Stream error: {Encoder} ({Peer})", currentEncoderName ?? "unknown", peer);
         }
         finally
         {
-            if (currentEncoderName != null)
+            if (!string.IsNullOrWhiteSpace(currentEncoderName) &&
+                _subscribers.TryRemove(currentEncoderName, out var removed))
             {
-                _subscribers.TryRemove(currentEncoderName, out _);
-                _logger.LogInformation("[Server] Encoder Disconnected and Removed: {currentEncoderName}", currentEncoderName);
-            }
-            else
-            {
-                _logger.LogInformation("[Server] Unknown Connection Disconnected: {peer}", peer);
+                try { removed.WriteGate.Dispose(); } catch { /* ignore */ }
+                _logger.LogInformation("[EncoderService] Encoder removed: {Encoder} ({Peer})", currentEncoderName, peer);
             }
         }
     }
 
-    // [CoreBackend에서 호출] 서버 상태가 변경되었음을 알림
-    // EncoderServiceImpl.cs
-
-    // EncoderServiceImpl.cs
-
-    public static async Task BroadcastStateAsync(Action<ServerState> updateAction)
+    /// <summary>
+    /// 서버 상태를 업데이트하고, 접속 중인 모든 인코더로 브로드캐스트
+    /// </summary>
+    public static async Task BroadcastStateAsync(
+        Action<ServerState> updateAction,
+        ILogger? logger = null,
+        // [수정] 200 -> 2000 (2초 기다림)
+        int perEncoderTimeoutMs = 2000, 
+        // [수정] 3 -> 20 (20번 연속 실패해야만 연결 끊음)
+        int maxConsecutiveFailuresToDrop = 20)
     {
-        // 1. 현재 최신 상태를 복제 (기존 상태를 기반으로 수정하기 위해)
-        ServerState newState = _lastKnownState.Clone();
-
-        // [중요] 2. 매개변수로 받은 업데이트 로직을 실제로 실행
-        // 이 줄이 있어야 외부에서 요청한 변경사항(녹화 시작, 랩타임 갱신 등)이 반영됩니다.
-        updateAction(newState);
-
-        // 3. 변경된 상태를 메모리에 저장 (다음 호출을 위해)
-        _lastKnownState = newState;
-
-        // 4. 모든 인코더에게 병렬 전송 (타임아웃 적용)
-        var tasks = _subscribers.Select(async pair =>
+        // 1) 최신 상태 업데이트 (락으로 보호)
+        ServerState newState;
+        lock (_stateLock)
         {
+            newState = _lastKnownState.Clone();
+            updateAction(newState);
+            _lastKnownState = newState;
+        }
+
+        if (_subscribers.IsEmpty)
+            return;
+
+        // 2) 인코더들에게 전송 (각 인코더 스트림은 동시 WriteAsync 금지)
+        var tasks = _subscribers.Select(async kvp =>
+        {
+            var name = kvp.Key;
+            var sub = kvp.Value;
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(perEncoderTimeoutMs));
+
             try
             {
-                // 근거리 통신이므로 200ms(0.2초)로 타임아웃 설정
-                using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
-            
-                // gRPC 전송 시도 (.WaitAsync는 .NET 6 이상에서 지원)
-                await pair.Value.WriteAsync(newState).WaitAsync(cts.Token);
+                // 이전 전송이 밀려있으면 여기서 기다리다가 타임아웃으로 탈락 처리
+                await sub.WriteGate.WaitAsync(cts.Token);
+
+                try
+                {
+                    // 안전하게 Clone 해서 전송 (추후 코드 확장에도 안전)
+                    var msg = newState.Clone();
+                    await sub.Stream.WriteAsync(msg, cts.Token);
+                }
+                finally
+                {
+                    sub.WriteGate.Release();
+                }
+
+                // 성공 시 실패 카운터 리셋
+                sub.ConsecutiveFailures = 0;
             }
-            catch (TimeoutException)
+            catch (OperationCanceledException)
             {
-                // 0.2초 무응답 시 즉시 포기하여 서버 멈춤 방지
-                Console.WriteLine($"[Timeout] {pair.Key} is slow/disconnected. Skipping...");
-            
-                // (선택사항) 계속 타임아웃 나면 명단에서 제거
-                // _subscribers.TryRemove(pair.Key, out _); 
+                // 타임아웃(또는 외부 취소)이면 실패 카운트 증가
+                sub.ConsecutiveFailures++;
+                logger?.LogWarning("[EncoderService] Timeout sending to {Encoder}. failures={Failures}",
+                    name, sub.ConsecutiveFailures);
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Error] Failed to send to {pair.Key}: {ex.Message}");
+                sub.ConsecutiveFailures++;
+                logger?.LogWarning(ex, "[EncoderService] Failed sending to {Encoder}. failures={Failures}",
+                    name, sub.ConsecutiveFailures);
+            }
+
+            // 반복 실패 시 제거
+            if (sub.ConsecutiveFailures >= maxConsecutiveFailuresToDrop)
+            {
+                if (_subscribers.TryRemove(name, out var removed))
+                {
+                    try { removed.WriteGate.Dispose(); } catch { /* ignore */ }
+                    logger?.LogWarning("[EncoderService] Dropped encoder {Encoder} due to repeated send failures.", name);
+                }
             }
         });
 
-        // 모든 전송 작업이 끝날 때까지 대기 (최대 0.2초 소요)
         await Task.WhenAll(tasks);
     }
 }
