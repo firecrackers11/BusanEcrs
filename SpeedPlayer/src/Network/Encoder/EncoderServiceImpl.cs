@@ -1,174 +1,91 @@
 using Grpc.Core;
 using Microsoft.Extensions.Logging;
 using SpeedPlayer.Protos;
-using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using Google.Protobuf; // ToByteArray() 확장 메서드용
 
 public sealed class EncoderServiceImpl : EncoderService.EncoderServiceBase
 {
-    private sealed class Subscriber
-    {
-        public IServerStreamWriter<ServerState> Stream { get; }
-        public SemaphoreSlim WriteGate { get; } = new(1, 1);
-        public int ConsecutiveFailures;
+    // [변경] gRPC 구독자 목록 대신 UDP 클라이언트 하나만 있으면 됩니다.
+    private static readonly UdpClient _udpClient;
+    private static readonly IPEndPoint _broadcastEndPoint;
 
-        public Subscriber(IServerStreamWriter<ServerState> stream)
-        {
-            Stream = stream;
-        }
-    }
+    private const int UdpPort = 50100; 
 
-    // Key: EncoderName
-    private static readonly ConcurrentDictionary<string, Subscriber> _subscribers = new();
-
-    // 최신 상태(새 접속 인코더에게 즉시 전달)
+    // 최신 상태 저장소
     private static ServerState _lastKnownState = new();
     private static readonly object _stateLock = new();
 
     private readonly ILogger<EncoderServiceImpl> _logger;
+
+    // 정적 생성자에서 UDP 초기화
+    static EncoderServiceImpl()
+    {
+        _udpClient = new UdpClient();
+        _udpClient.EnableBroadcast = true; // 브로드캐스트 활성화
+        _broadcastEndPoint = new IPEndPoint(IPAddress.Parse("192.168.0.255"), UdpPort);
+    }
 
     public EncoderServiceImpl(ILogger<EncoderServiceImpl> logger)
     {
         _logger = logger;
     }
 
-    public override async Task ConnectStream(
+    // [gRPC 메서드] - UDP 모드에서는 사용하지 않음 (빈 껍데기로 유지 or 로그만 남김)
+    // 클라이언트가 혹시 gRPC로 붙으려 해도 아무 일도 안 하고 그냥 리턴됨.
+    public override Task ConnectStream(
         IAsyncStreamReader<EncoderState> requestStream,
         IServerStreamWriter<ServerState> responseStream,
         ServerCallContext context)
     {
-        string? currentEncoderName = null;
-        var peer = context.Peer;
-
-        try
-        {
-            // 1) 초기 상태 즉시 전송
-            ServerState initialState;
-            lock (_stateLock)
-            {
-                initialState = _lastKnownState.Clone();
-            }
-
-            await responseStream.WriteAsync(initialState);
-            _logger.LogInformation("[EncoderService] Initial state sent to {Peer}. Waiting for encoder states...", peer);
-
-            // 2) 인코더에서 들어오는 상태 수신
-            await foreach (var clientState in requestStream.ReadAllAsync(context.CancellationToken))
-            {
-                if (!string.IsNullOrWhiteSpace(clientState.EncoderName))
-                {
-                    // 이름이 새로 들어왔거나 바뀌면 등록/갱신
-                    if (currentEncoderName != clientState.EncoderName)
-                    {
-                        currentEncoderName = clientState.EncoderName;
-                        _subscribers[currentEncoderName] = new Subscriber(responseStream);
-                        _logger.LogInformation("[EncoderService] Encoder registered: {Encoder} ({Peer})", currentEncoderName, peer);
-                    }
-                }
-
-                // 여기서 clientState를 이용해 서버 내부 상태를 갱신하고 싶다면 갱신 로직 추가 가능
-                // (현재 파일의 역할이 "서버 -> 인코더 상태 브로드캐스트"가 핵심이라면 비워둬도 OK)
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // 정상적인 연결 종료/취소 케이스가 대부분
-            _logger.LogInformation("[EncoderService] Stream cancelled: {Encoder} ({Peer})", currentEncoderName ?? "unknown", peer);
-        }
-        catch (RpcException ex) when (ex.StatusCode is StatusCode.Cancelled or StatusCode.Unavailable)
-        {
-            _logger.LogInformation("[EncoderService] Stream ended: {Encoder} ({Peer}) - {Status}",
-                currentEncoderName ?? "unknown", peer, ex.StatusCode);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "[EncoderService] Stream error: {Encoder} ({Peer})", currentEncoderName ?? "unknown", peer);
-        }
-        finally
-        {
-            if (!string.IsNullOrWhiteSpace(currentEncoderName) &&
-                _subscribers.TryRemove(currentEncoderName, out var removed))
-            {
-                try { removed.WriteGate.Dispose(); } catch { /* ignore */ }
-                _logger.LogInformation("[EncoderService] Encoder removed: {Encoder} ({Peer})", currentEncoderName, peer);
-            }
-        }
+        _logger.LogWarning("[EncoderService] Client tried to connect via gRPC, but System is in UDP Mode. Ignoring.");
+        return Task.CompletedTask;
     }
 
     /// <summary>
-    /// 서버 상태를 업데이트하고, 접속 중인 모든 인코더로 브로드캐스트
+    /// [핵심] 상태를 업데이트하고 UDP로 쏘는 메서드
+    /// 기존 시그니처 유지 (호출부 수정 최소화)
     /// </summary>
     public static async Task BroadcastStateAsync(
         Action<ServerState> updateAction,
         ILogger? logger = null,
-        // [수정] 200 -> 2000 (2초 기다림)
-        int perEncoderTimeoutMs = 2000, 
-        // [수정] 3 -> 20 (20번 연속 실패해야만 연결 끊음)
-        int maxConsecutiveFailuresToDrop = 20)
+        int perEncoderTimeoutMs = 2000,      // UDP에선 미사용 (호환성 유지용)
+        int maxConsecutiveFailuresToDrop = 20 // UDP에선 미사용 (호환성 유지용)
+    )
     {
-        // 1) 최신 상태 업데이트 (락으로 보호)
-        ServerState newState;
-        lock (_stateLock)
+        try
         {
-            newState = _lastKnownState.Clone();
-            updateAction(newState);
-            _lastKnownState = newState;
+            byte[] data;
+
+            // 1. 상태 업데이트 (Lock 보호)
+            lock (_stateLock)
+            {
+                var newState = _lastKnownState.Clone();
+                
+                // 상태 변경 로직 실행
+                updateAction(newState);
+
+                // [중요] 버전을 현재 시간(Ticks)으로 강제 설정
+                // 서버 재부팅, 스위치 리셋 상관없이 시간은 항상 미래로 흐르므로 
+                // 클라이언트가 "최신 패킷"임을 무조건 인지하게 됨.
+                newState.StateVersion = DateTime.UtcNow.Ticks;
+
+                _lastKnownState = newState;
+                
+                // Protobuf 직렬화
+                data = newState.ToByteArray();
+            }
+
+            // 2. UDP 브로드캐스트 (Fire and Forget)
+            // 연결 여부 확인 X, 에러 처리 X, 그냥 던짐
+            await _udpClient.SendAsync(data, data.Length, _broadcastEndPoint);
         }
-
-        if (_subscribers.IsEmpty)
-            return;
-
-        // 2) 인코더들에게 전송 (각 인코더 스트림은 동시 WriteAsync 금지)
-        var tasks = _subscribers.Select(async kvp =>
+        catch (Exception ex)
         {
-            var name = kvp.Key;
-            var sub = kvp.Value;
-
-            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(perEncoderTimeoutMs));
-
-            try
-            {
-                // 이전 전송이 밀려있으면 여기서 기다리다가 타임아웃으로 탈락 처리
-                await sub.WriteGate.WaitAsync(cts.Token);
-
-                try
-                {
-                    // 안전하게 Clone 해서 전송 (추후 코드 확장에도 안전)
-                    var msg = newState.Clone();
-                    await sub.Stream.WriteAsync(msg, cts.Token);
-                }
-                finally
-                {
-                    sub.WriteGate.Release();
-                }
-
-                // 성공 시 실패 카운터 리셋
-                sub.ConsecutiveFailures = 0;
-            }
-            catch (OperationCanceledException)
-            {
-                // 타임아웃(또는 외부 취소)이면 실패 카운트 증가
-                sub.ConsecutiveFailures++;
-                logger?.LogWarning("[EncoderService] Timeout sending to {Encoder}. failures={Failures}",
-                    name, sub.ConsecutiveFailures);
-            }
-            catch (Exception ex)
-            {
-                sub.ConsecutiveFailures++;
-                logger?.LogWarning(ex, "[EncoderService] Failed sending to {Encoder}. failures={Failures}",
-                    name, sub.ConsecutiveFailures);
-            }
-
-            // 반복 실패 시 제거
-            if (sub.ConsecutiveFailures >= maxConsecutiveFailuresToDrop)
-            {
-                if (_subscribers.TryRemove(name, out var removed))
-                {
-                    try { removed.WriteGate.Dispose(); } catch { /* ignore */ }
-                    logger?.LogWarning("[EncoderService] Dropped encoder {Encoder} due to repeated send failures.", name);
-                }
-            }
-        });
-
-        await Task.WhenAll(tasks);
+            // UDP 전송 실패는 보통 네트워크 인터페이스가 아예 없을 때 발생
+            // 로그만 남기고 무시 (다음 85ms 뒤에 또 쏠 거니까)
+            logger?.LogError(ex, "[UDP] Broadcast failed.");
+        }
     }
 }
